@@ -1,0 +1,3312 @@
+(function () {
+    'use strict';
+
+    function ambilTokenAman() {
+      try { return sessionStorage.getItem('rtrw_token') || ''; } catch (e) { return ''; }
+    }
+    function simpanTokenAman(t) {
+      try {
+        if (t) sessionStorage.setItem('rtrw_token', t);
+        else sessionStorage.removeItem('rtrw_token');
+      } catch (e) { }
+    }
+
+    const STATE = {
+      token: ambilTokenAman(),
+      user: { id: 'PUBLIK', nama: 'Warga / Publik', peran: 'Publik', rt: '', rw: '' },
+      identitas: window.INITIAL_IDENTITAS || {},
+      menuAktif: 'dashboard',
+      cache: {}
+    };
+
+    // Ikon SVG konsisten
+    const ICONS = {
+      dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
+      warga: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+      iuran: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
+      whatsapp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
+      kas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+      setorrw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/><path d="M8 14v3"/><path d="M12 14v3"/><path d="M16 14v3"/></svg>',
+      surat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+      informasi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+      pengaduan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+      inventaris: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
+      pengaturan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+      lainnya: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>'
+    };
+
+    function esc(str) {
+      return String(str === undefined || str === null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function rupiah(n) {
+      const num = Math.round(Number(n) || 0);
+      const neg = num < 0;
+      const abs = Math.abs(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      return (neg ? '-Rp' : 'Rp') + abs;
+    }
+
+    function periodeIni() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    }
+
+    function formatNamaBulan(periode) {
+      const s = String(periode || '').trim().substring(0, 7);
+      const parts = s.split('-');
+      if (parts.length !== 2) return s || '-';
+      const namaBulan = [
+        '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+      ];
+      const b = parseInt(parts[1], 10);
+      return (namaBulan[b] ? (namaBulan[b] + ' ' + parts[0]) : s);
+    }
+
+    function renderSelectPeriode(id, nilaiTerpilih, denganSemua) {
+      const sekarang = new Date();
+      const daftar = [];
+      for (let offset = -12; offset <= 12; offset++) {
+        const dt = new Date(sekarang.getFullYear(), sekarang.getMonth() + offset, 1);
+        const val = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0');
+        daftar.push(val);
+      }
+      const terpilih = String(nilaiTerpilih || '').trim().substring(0, 7);
+      if (terpilih && daftar.indexOf(terpilih) === -1) {
+        daftar.unshift(terpilih);
+      }
+      let html = '<select id="' + esc(id) + '">';
+      if (denganSemua) {
+        html += '<option value=""' + (!terpilih ? ' selected' : '') + '>Semua Periode</option>';
+      }
+      html += daftar.map(function (p) {
+        return '<option value="' + esc(p) + '"' + (p === terpilih ? ' selected' : '') + '>' + esc(formatNamaBulan(p)) + '</option>';
+      }).join('');
+      html += '</select>';
+      return html;
+    }
+
+    function toast(pesan, tipe) {
+      const el = document.getElementById('toast');
+      el.textContent = pesan;
+      el.className = 'toast ' + (tipe || 'success');
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(function () { el.classList.add('hidden'); }, 3500);
+    }
+
+    function api(action, payload) {
+      function tanganiHasil(res, resolve, reject) {
+        if (res && res.ok) {
+          resolve(res.data);
+        } else {
+          const msg = (res && res.error) || 'Terjadi kesalahan pada server.';
+          if (msg.indexOf('Sesi') > -1 && action !== 'auth.login') {
+            keluarAplikasi(true);
+          }
+          reject(new Error(msg));
+        }
+      }
+
+      if (window.GAS_API_URL && (typeof google === 'undefined' || !google.script || !google.script.run)) {
+        return fetch(window.GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            token: STATE.token || '',
+            action: action,
+            payload: payload || {}
+          })
+        }).then(function (resp) {
+          if (!resp.ok) throw new Error('Server merespons status ' + resp.status);
+          return resp.json();
+        }).then(function (res) {
+          return new Promise(function (resolve, reject) {
+            tanganiHasil(res, resolve, reject);
+          });
+        }).catch(function (err) {
+          throw new Error(err && err.message ? err.message : 'Gagal menghubungi server.');
+        });
+      }
+
+      return new Promise(function (resolve, reject) {
+        google.script.run
+          .withSuccessHandler(function (res) { tanganiHasil(res, resolve, reject); })
+          .withFailureHandler(function (err) {
+            reject(new Error(err && err.message ? err.message : 'Gagal menghubungi server Apps Script.'));
+          })
+          .apiRequest(STATE.token, action, payload || {});
+      });
+    }
+
+    function bacaFileBase64(fileInput) {
+      return new Promise(function (resolve, reject) {
+        if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+          resolve(null);
+          return;
+        }
+        const file = fileInput.files[0];
+        if (file.size > 3 * 1024 * 1024) {
+          reject(new Error('Ukuran file maksimal 3 MB.'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = function () {
+          resolve({ base64: reader.result, mimeType: file.type || 'image/jpeg', name: file.name });
+        };
+        reader.onerror = function () { reject(new Error('Gagal membaca file.')); };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function unduhExcelDariBaris(namaFile, namaSheet, rows) {
+      if (typeof XLSX === 'undefined') return false;
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(rows || []);
+      XLSX.utils.book_append_sheet(wb, ws, namaSheet || 'Data');
+      XLSX.writeFile(wb, namaFile || 'ekspor.xlsx');
+      return true;
+    }
+
+    function tampilkanHasilEksporExcel(res, namaSheet) {
+      const fileName = res.namaFile || 'ekspor.xlsx';
+      const html = '<div class="notice notice-green">Ekspor berhasil disiapkan dalam format Excel (.xlsx) dan Google Spreadsheet.</div>' +
+        '<div style="display:grid;gap:8px;">' +
+        '<button type="button" class="btn btn-primary btn-block" id="btn-dl-xlsx-now">Unduh File Excel (.xlsx)</button>' +
+        (res.spreadsheetUrl ? '<a href="' + esc(res.spreadsheetUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Buka di Google Spreadsheet</a>' : '') +
+        '</div>';
+      bukaModal('Ekspor Excel / Spreadsheet', html);
+      document.getElementById('btn-dl-xlsx-now').addEventListener('click', function () {
+        if (!unduhExcelDariBaris(fileName, namaSheet, res.rows) && res.excelUrl) {
+          window.open(res.excelUrl, '_blank', 'noopener');
+        }
+        toast('File Excel (.xlsx) sedang diunduh.');
+      });
+    }
+
+    function badgeStatus(status) {
+      const s = String(status || '');
+      if (['Lunas', 'Aktif', 'Disetujui', 'Selesai', 'Baik', 'Dikembalikan', 'Permintaan Diterima'].indexOf(s) > -1) {
+        return '<span class="badge badge-green">' + esc(s) + '</span>';
+      }
+      if (['Menunggak', 'Ditolak', 'Rusak', 'Pindah', 'Gagal'].indexOf(s) > -1) {
+        return '<span class="badge badge-red">' + esc(s) + '</span>';
+      }
+      if (['Rumah Kosong'].indexOf(s) > -1) {
+        return '<span class="badge badge-gray">' + esc(s) + '</span>';
+      }
+      if (['Menunggu Verifikasi', 'Diperiksa', 'Diproses', 'Perlu Perbaikan', 'Dipinjam'].indexOf(s) > -1) {
+        return '<span class="badge badge-yellow">' + esc(s) + '</span>';
+      }
+      return '<span class="badge badge-blue">' + esc(s) + '</span>';
+    }
+
+    // Modal helpers
+    window.bukaModal = function (judul, htmlBody) {
+      document.getElementById('modal-title').textContent = judul;
+      document.getElementById('modal-body').innerHTML = htmlBody;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    };
+    window.tutupModal = function () {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+      document.getElementById('modal-body').innerHTML = '';
+    };
+    window.tutupModalJikaBackdrop = function (e) {
+      if (e.target && e.target.id === 'modal-backdrop') tutupModal();
+    };
+
+    function terapkanIdentitas(id) {
+      STATE.identitas = id || {};
+      const rtTxt = String(id.namaRt || 'RT04').replace(/\s+/g, '');
+      const rwTxt = String(id.namaRw || 'RW23').replace(/\s+/g, '');
+      document.getElementById('sidebar-title').textContent = rtTxt + '/' + rwTxt;
+
+      const kodeRtAngka = String(id.kodeRt || rtTxt.replace(/\D/g, '') || '04').replace(/\D/g, '').padStart(2, '0');
+      const logoHtml = id.logoUrl ? '<img src="' + esc(id.logoUrl) + '" alt="Logo">' : esc('RT' + kodeRtAngka);
+      document.getElementById('sidebar-logo').innerHTML = logoHtml;
+    }
+
+    function adalahModePublik() {
+      return !STATE.user || STATE.user.peran === 'Publik';
+    }
+
+    function daftarMenuSesuaiPeran(peran) {
+      const adalahPublik = !peran || peran === 'Publik';
+      const publikAtauWarga = adalahPublik || peran === 'Warga';
+      const menu = [
+        { id: 'dashboard', label: 'Dashboard', icon: ICONS.dashboard },
+        { id: 'warga', label: peran === 'Warga' ? 'Data Keluarga' : 'Data Warga', icon: ICONS.warga },
+        { id: 'iuran', label: 'Iuran & QRIS', icon: ICONS.iuran }
+      ];
+      if (!publikAtauWarga) {
+        menu.push({ id: 'whatsapp', label: 'WhatsApp', icon: ICONS.whatsapp });
+      }
+      menu.push({ id: 'kas', label: 'Kas RT/RW', icon: ICONS.kas });
+      if (!publikAtauWarga) {
+        menu.push({ id: 'setorrw', label: 'Setor RW & Honor', icon: ICONS.setorrw });
+      }
+      menu.push({ id: 'informasi', label: 'Pengumuman & Agenda', icon: ICONS.informasi });
+      // Modul Surat Pengantar, Pengaduan, dan Inventaris dinonaktifkan sementara untuk semua peran
+      if (!publikAtauWarga) {
+        menu.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
+      }
+      return menu;
+    }
+
+    function renderSidebarFooter() {
+      const footer = document.getElementById('sidebar-footer');
+      if (adalahModePublik()) {
+        footer.innerHTML =
+          '<div class="user-pill">Mode Warga / Publik</div>' +
+          '<div class="user-role">Akses tanpa login</div>' +
+          '<button type="button" class="btn btn-secondary btn-sm btn-block" onclick="bukaModalLogin()">Masuk Admin / Pengurus</button>';
+      } else {
+        footer.innerHTML =
+          '<div class="user-pill">' + esc(STATE.user.nama) + '</div>' +
+          '<div class="user-role">' + esc(STATE.user.peran + (STATE.user.rt ? (' • RT ' + STATE.user.rt) : '')) + '</div>' +
+          '<div style="display:flex;gap:6px;">' +
+          '<button type="button" class="btn btn-secondary btn-sm" style="flex:1" onclick="bukaModalUbahSandi()">Ubah Sandi</button>' +
+          '<button type="button" class="btn btn-danger btn-sm" onclick="keluarAplikasi()">Keluar</button>' +
+          '</div>';
+      }
+    }
+
+    function renderNavigasi() {
+      const peran = STATE.user ? STATE.user.peran : 'Publik';
+      const menu = daftarMenuSesuaiPeran(peran);
+      const navHtml = menu.map(function (m) {
+        const active = STATE.menuAktif === m.id ? ' active' : '';
+        return '<button type="button" class="nav-item' + active + '" onclick="bukaHalaman(\'' + m.id + '\')">' +
+          m.icon + '<span>' + esc(m.label) + '</span></button>';
+      }).join('');
+      document.getElementById('sidebar-nav').innerHTML = navHtml;
+      renderSidebarFooter();
+
+      // Bottom nav HP: 4 menu utama + tombol Menu
+      const utamaHp = menu.slice(0, 4);
+      let bottomHtml = utamaHp.map(function (m) {
+        const active = STATE.menuAktif === m.id ? ' active' : '';
+        return '<button type="button" class="bottom-nav-btn' + active + '" onclick="bukaHalaman(\'' + m.id + '\')">' +
+          m.icon + '<span>' + esc(m.label.split(' ')[0]) + '</span></button>';
+      }).join('');
+      bottomHtml += '<button type="button" class="bottom-nav-btn" onclick="bukaMenuMobileLainnya()">' +
+        ICONS.lainnya + '<span>Menu</span></button>';
+      document.getElementById('bottom-nav').innerHTML = bottomHtml;
+    }
+
+    window.bukaMenuMobileLainnya = function () {
+      const peran = STATE.user ? STATE.user.peran : 'Publik';
+      const menu = daftarMenuSesuaiPeran(peran);
+      const tombolAkun = adalahModePublik()
+        ? '<button type="button" class="btn btn-primary" onclick="tutupModal();bukaModalLogin()">Masuk Admin / Pengurus</button>'
+        : ('<button type="button" class="btn btn-secondary" onclick="tutupModal();bukaModalUbahSandi()">Ubah Kata Sandi</button>' +
+          '<button type="button" class="btn btn-danger" onclick="tutupModal();keluarAplikasi()">Keluar (' + esc(STATE.user.nama) + ')</button>');
+
+      const html = '<div style="display:grid;gap:8px;">' +
+        menu.map(function (m) {
+          return '<button type="button" class="btn btn-secondary" style="justify-content:flex-start" onclick="tutupModal();bukaHalaman(\'' + m.id + '\')">' +
+            '<span style="width:18px;height:18px;display:inline-flex">' + m.icon + '</span> ' + esc(m.label) + '</button>';
+        }).join('') +
+        '<hr style="border:none;border-top:1px solid #e5e7eb;width:100%">' +
+        tombolAkun +
+        '</div>';
+      bukaModal('Menu Navigasi', html);
+    };
+
+    window.bukaHalaman = function (idMenu) {
+      if (['surat', 'pengaduan', 'inventaris'].indexOf(idMenu) > -1) {
+        toast('Menu ini sedang dinonaktifkan sementara.', 'error');
+        idMenu = 'dashboard';
+      }
+      if (idMenu === 'setorrw' && (adalahModePublik() || STATE.user.peran === 'Warga')) {
+        toast('Menu Setor RW & Honor hanya untuk Admin dan Pengurus.', 'error');
+        idMenu = 'dashboard';
+      }
+      STATE.menuAktif = idMenu;
+      renderNavigasi();
+      document.getElementById('topbar-actions').innerHTML = '';
+      document.getElementById('main-content').innerHTML = '<div class="card">Memuat data...</div>';
+
+      switch (idMenu) {
+        case 'dashboard': muatDashboard(); break;
+        case 'warga': muatWarga(); break;
+        case 'iuran': muatIuran(); break;
+        case 'whatsapp': muatWhatsApp(); break;
+        case 'kas': muatKas(); break;
+        case 'setorrw': muatSetorRw(); break;
+        case 'surat': muatSurat(); break;
+        case 'informasi': muatInformasi(); break;
+        case 'pengaduan': muatPengaduan(); break;
+        case 'inventaris': muatInventaris(); break;
+        case 'pengaturan': muatPengaturan(); break;
+      }
+    };
+
+    // ============================================================
+    // MODUL 1 — DASHBOARD
+    // ============================================================
+    function muatDashboard() {
+      document.getElementById('page-title').textContent = 'Dashboard';
+      document.getElementById('page-subtitle').textContent = 'Ringkasan data warga, kas, iuran, surat, dan agenda';
+      document.getElementById('topbar-actions').innerHTML =
+        '<button class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'dashboard\')">Muat Ulang</button>' +
+        (adalahModePublik() ? '<button class="btn btn-primary btn-sm" onclick="bukaModalLogin()">Masuk Admin / Pengurus</button>' : '');
+
+      api('dashboard.ringkasan', {}).then(function (d) {
+        const r = d.ringkasan;
+        const maxKas = Math.max(1, ...d.grafikKas.map(function (g) { return Math.max(g.pemasukan, g.pengeluaran); }));
+        const totalIuran = Math.max(1, r.iuranLunas + r.iuranSebagian + r.iuranBelumBayar + r.iuranMenunggak);
+        const persenLunas = Math.round((r.iuranLunas / totalIuran) * 100);
+
+        const grafikKasHtml = d.grafikKas.map(function (g) {
+          const hIn = Math.max(2, Math.round((g.pemasukan / maxKas) * 120));
+          const hOut = Math.max(2, Math.round((g.pengeluaran / maxKas) * 120));
+          return '<div class="chart-col">' +
+            '<div class="chart-pair">' +
+            '<div class="bar-in" style="height:' + hIn + 'px" title="Masuk: ' + rupiah(g.pemasukan) + '"></div>' +
+            '<div class="bar-out" style="height:' + hOut + 'px" title="Keluar: ' + rupiah(g.pengeluaran) + '"></div>' +
+            '</div>' +
+            '<div class="chart-lbl">' + esc(g.label) + '</div></div>';
+        }).join('');
+
+        const agendaHtml = d.agendaTerdekat.length
+          ? d.agendaTerdekat.map(function (a) {
+            return '<div style="padding:8px 0;border-bottom:1px solid #f1f5f9;">' +
+              '<div style="font-weight:600;">' + esc(a.judul) + ' ' + badgeStatus(a.kategori) + '</div>' +
+              '<div style="font-size:12px;color:#6b7280;">' + esc(a.tanggal) + ' ' + esc(a.waktuMulai || '') + ' WIB &bull; ' + esc(a.lokasi || '-') + '</div>' +
+              '</div>';
+          }).join('')
+          : '<div style="color:#6b7280;font-size:13px;">Belum ada agenda terdekat.</div>';
+
+        const bolehSetorRw = !adalahModePublik() && STATE.user.peran !== 'Warga';
+        const klikKasAtauRw = bolehSetorRw ? ' clickable" onclick="bukaHalaman(\'setorrw\')"' : ' clickable" onclick="bukaHalaman(\'kas\')"';
+        const klikSetorRwSaja = bolehSetorRw ? ' clickable" onclick="bukaHalaman(\'setorrw\')"' : '"';
+
+        const html =
+          '<div class="kpi-row-single">' +
+          '<div class="kpi-card kpi-blue' + klikKasAtauRw + '>' +
+          '<div class="kpi-head"><span>Saldo kas</span><span class="kpi-pill">' + esc(d.periode.slice(5)) + '</span></div>' +
+          '<div class="kpi-body">' +
+          '<div class="kpi-meta">(Iuran ' + rupiah(r.iuranKeamanan || 0) + ' + Lama ' + rupiah(r.kasUangLama || 0) + ')<br>&minus; (RW + Honor ' + rupiah((r.setorRw || 0) + (r.honorPenagih || 0)) + ')</div>' +
+          '<div class="kpi-value">' + rupiah(r.saldoKas) + '</div>' +
+          '</div>' +
+          '</div>' +
+          '<div class="kpi-card kpi-amber clickable" onclick="bukaIuranDenganFilter(\'Menunggak\')">' +
+          '<div class="kpi-head"><span>Tunggakan iuran</span>' + (r.iuranMenunggak > 0 ? '<span class="kpi-pill">' + r.iuranMenunggak + '</span>' : '') + '</div>' +
+          '<div class="kpi-body">' +
+          '<div class="kpi-meta">Lunas ' + r.iuranLunas + ' &bull; Sebagian ' + r.iuranSebagian + '</div>' +
+          '<div class="kpi-value">' + rupiah(r.totalTunggakanNominal) + '</div>' +
+          '</div>' +
+          '</div>' +
+          '<div class="kpi-card kpi-green clickable" onclick="bukaHalaman(\'warga\')">' +
+          '<div class="kpi-head"><span>Rumah aktif</span><span class="kpi-pill">' + r.jumlahKk + '</span></div>' +
+          '<div class="kpi-body">' +
+          '<div class="kpi-meta">Dari ' + (r.targetTotalRumah || 97) + ' rumah</div>' +
+          '<div class="kpi-value">' + r.jumlahKk + ' / ' + (r.targetTotalRumah || 97) + '</div>' +
+          '</div>' +
+          '</div>' +
+          '<div class="kpi-card kpi-blue clickable" onclick="bukaHalaman(\'warga\')">' +
+          '<div class="kpi-head"><span>Data warga aktif</span><span class="kpi-pill">' + r.jumlahKk + '</span></div>' +
+          '<div class="kpi-body">' +
+          '<div class="kpi-meta">L ' + r.jumlahLaki + ' &bull; P ' + r.jumlahPerempuan + ' &bull; Lansia ' + r.jumlahLansia + '<br>Masuk +' + r.wargaMasuk + ' / Pindah -' + r.wargaPindah + '</div>' +
+          '<div class="kpi-value">' + r.jumlahWarga + ' Warga</div>' +
+          '</div>' +
+          '</div>' +
+          '<div class="kpi-card kpi-green clickable" onclick="bukaHalaman(\'kas\')">' +
+          '<div class="kpi-head"><span>Arus kas bulan ini</span></div>' +
+          '<div class="kpi-body">' +
+          '<div class="kpi-meta">Masuk ' + rupiah(r.pemasukanBulanIni) + '<br>Keluar ' + rupiah(r.pengeluaranBulanIni) + '</div>' +
+          '<div class="kpi-value">' + rupiah(r.pemasukanBulanIni - r.pengeluaranBulanIni) + '</div>' +
+          '</div>' +
+          '</div>' +
+          (adalahModePublik() ? '' : (
+            '<div class="kpi-card kpi-blue clickable" onclick="bukaIuranTab(\'pembayaran\')">' +
+            '<div class="kpi-head"><span>Konfirmasi pembayaran</span>' + (r.pembayaranMenunggu > 0 ? '<span class="kpi-pill">' + r.pembayaranMenunggu + '</span>' : '') + '</div>' +
+            '<div class="kpi-body"><div class="kpi-meta">Menunggu verifikasi Bendahara</div><div class="kpi-value">' + r.pembayaranMenunggu + ' Transaksi</div></div>' +
+            '</div>')) +
+          '</div>' +
+          '<div class="grid-2">' +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Grafik Kas 6 Bulan Terakhir</h3></div>' +
+          '<div class="chart-bars">' + grafikKasHtml + '</div>' +
+          '<div class="chart-legend"><span><span class="dot" style="background:#14532d"></span>Pemasukan</span><span><span class="dot" style="background:#9ca3af"></span>Pengeluaran</span></div></div>' +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Agenda Terdekat</h3><button class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'informasi\')">Lihat Semua</button></div>' +
+          agendaHtml +
+          '<div style="margin-top:14px;padding-top:10px;border-top:1px solid #e5e7eb;">' +
+          '<div style="font-size:12px;color:#4b5563;margin-bottom:4px;">Progres Pelunasan Iuran: <strong>' + persenLunas + '%</strong></div>' +
+          '<div style="height:8px;background:#e5e7eb;border-radius:999px;overflow:hidden;"><div style="width:' + persenLunas + '%;height:100%;background:#14532d;"></div></div>' +
+          '</div></div></div>';
+
+        document.getElementById('main-content').innerHTML = html;
+      }).catch(function (err) {
+        document.getElementById('main-content').innerHTML = '<div class="card">' + esc(err.message) + '</div>';
+      });
+    }
+
+    // ============================================================
+    // MODUL 2 — DATA WARGA
+    // ============================================================
+    let wargaTab = 'keluarga';
+    function muatWarga(filter) {
+      document.getElementById('page-title').textContent = STATE.user.peran === 'Warga' ? 'Data Keluarga Saya' : 'Data Warga & KK';
+      document.getElementById('page-subtitle').textContent = 'Pengelolaan data kepala keluarga, anggota, status pindah, dan persetujuan WhatsApp';
+
+      api('warga.daftar', filter || {}).then(function (d) {
+        STATE.cache.warga = d;
+        let actions = '';
+        if (d.bolehEdit) {
+          actions =
+            '<button class="btn btn-primary btn-sm" onclick="bukaFormKeluarga()">+ Tambah KK</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="bukaFormWarga()">+ Tambah Anggota</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="bukaModalImporExcel()">Impor Excel / Sheets</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="eksporExcelWarga()">Ekspor Excel / Sheets</button>';
+        }
+        document.getElementById('topbar-actions').innerHTML = actions;
+
+        const cariVal = (filter && filter.cari) || '';
+        const statusVal = (filter && filter.status) || '';
+
+        if (d.modePublik) {
+          document.getElementById('page-title').textContent = 'Data Warga';
+          document.getElementById('page-subtitle').textContent = 'Daftar blok, nomor rumah, alamat, dan kepala keluarga';
+          const toolbarPublik = '<div class="toolbar"><div class="toolbar-filters">' +
+            '<input type="text" id="filter-warga-cari" placeholder="Cari blok / no rumah / nama..." value="' + esc(cariVal) + '">' +
+            '<button class="btn btn-secondary btn-sm" onclick="terapkanFilterWarga()">Cari</button>' +
+            '</div></div>';
+
+          const mobilePublikCards = d.keluarga.map(function (k) {
+            const kosong = k.statusAktif === 'Rumah Kosong';
+            return '<div class="m-card">' +
+              '<div class="m-card-top">' +
+              '<div><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') + (kosong ? '' : (' — ' + esc(k.kepalaKeluarga))) + '</div>' +
+              '<div class="m-card-sub">' + esc(k.alamat || '-') + (k.rt || k.rw ? (' &bull; RT ' + esc(k.rt) + '/RW ' + esc(k.rw)) : '') + '</div></div>' +
+              (kosong ? badgeStatus('Rumah Kosong') : '') +
+              '</div></div>';
+          }).join('');
+
+          const tablePublik = '<div class="table-wrap desktop-only"><table><thead><tr>' +
+            '<th>Blok</th><th>No Rumah</th><th>Kepala Keluarga</th><th>Alamat</th>' +
+            '</tr></thead><tbody>' +
+            (d.keluarga.length ? d.keluarga.map(function (k) {
+              const kosong = k.statusAktif === 'Rumah Kosong';
+              return '<tr>' +
+                '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
+                '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
+                '<td>' + (kosong ? badgeStatus('Rumah Kosong') : ('<strong>' + esc(k.kepalaKeluarga) + '</strong>')) + '</td>' +
+                '<td>' + esc(k.alamat || '-') + (k.rt || k.rw ? ('<br><span style="font-size:11.5px;color:#6b7280">RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</span>') : '') + '</td>' +
+                '</tr>';
+            }).join('') : '<tr><td colspan="4" style="text-align:center;color:#6b7280">Belum ada data warga.</td></tr>') +
+            '</tbody></table></div>' +
+            '<div class="m-list mobile-only">' + (mobilePublikCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada data warga.</div>') + '</div>';
+
+          document.getElementById('main-content').innerHTML = '<div class="card">' + toolbarPublik + tablePublik + '</div>';
+          return;
+        }
+
+        let bannerWa = '';
+        if (STATE.user.peran === 'Warga' && d.keluarga.length > 0) {
+          const kkSaya = d.keluarga[0];
+          bannerWa = '<div class="notice notice-green" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
+            '<span>Status persetujuan pengingat WhatsApp keluarga Anda: <strong>' + (kkSaya.setujuWhatsApp ? 'Disetujui' : 'Belum Disetujui') + '</strong></span>' +
+            '<button class="btn btn-primary btn-sm" onclick="ubahPersetujuanWa(' + (!kkSaya.setujuWhatsApp) + ')">' + (kkSaya.setujuWhatsApp ? 'Batalkan Persetujuan WA' : 'Setujui Pengingat WA') + '</button>' +
+            '</div>';
+        }
+
+        const tabHtml = '<div class="tabs">' +
+          '<button class="tab-btn ' + (wargaTab === 'keluarga' ? 'active' : '') + '" onclick="gantiTabWarga(\'keluarga\')">Kepala Keluarga (' + d.keluarga.length + ')</button>' +
+          '<button class="tab-btn ' + (wargaTab === 'warga' ? 'active' : '') + '" onclick="gantiTabWarga(\'warga\')">Anggota Warga (' + d.warga.length + ')</button>' +
+          '</div>';
+
+        const toolbarHtml = '<div class="toolbar"><div class="toolbar-filters">' +
+          '<input type="text" id="filter-warga-cari" placeholder="Cari nama / no rumah..." value="' + esc(cariVal) + '">' +
+          '<select id="filter-warga-status">' +
+          '<option value="">Semua Status</option>' +
+          '<option value="Aktif"' + (statusVal === 'Aktif' ? ' selected' : '') + '>Aktif</option>' +
+          '<option value="Rumah Kosong"' + (statusVal === 'Rumah Kosong' ? ' selected' : '') + '>Rumah Kosong</option>' +
+          '<option value="Pindah"' + (statusVal === 'Pindah' ? ' selected' : '') + '>Pindah / Arsip</option>' +
+          '</select>' +
+          '<button class="btn btn-secondary btn-sm" onclick="terapkanFilterWarga()">Cari</button>' +
+          '</div></div>';
+
+        const anggotaPerKk = {};
+        d.warga.forEach(function (w) {
+          if (!anggotaPerKk[w.idKeluarga]) anggotaPerKk[w.idKeluarga] = [];
+          anggotaPerKk[w.idKeluarga].push(w);
+        });
+
+        function renderKkDanNik(k) {
+          const anggota = anggotaPerKk[k.id] || [];
+          const listNikHtml = anggota.length
+            ? anggota.map(function (a) {
+              return '<div style="font-size:11.5px;color:#374151;padding-left:8px;border-left:2px solid #d1d5db;margin-top:4px;">' +
+                '<strong>' + esc(a.nama) + '</strong> <span style="color:#6b7280">(' + esc(a.hubunganKeluarga) + ')</span><br>' +
+                '<span style="color:#4b5563">NIK: ' + esc(a.nik || '-') + '</span></div>';
+            }).join('')
+            : '<div style="font-size:11.5px;color:#9ca3af;margin-top:3px;">NIK: -</div>';
+          return '<div style="font-weight:600;color:#111827;">KK: ' + esc(k.noKk || '-') + '</div>' + listNikHtml;
+        }
+
+        let tableHtml = '';
+        if (wargaTab === 'keluarga') {
+          const mobileKkCards = d.keluarga.map(function (k) {
+            const aksi = d.bolehEdit
+              ? ('<div class="m-card-actions">' +
+                '<button class="btn btn-secondary btn-sm" onclick="bukaFormKeluarga(\'' + esc(k.id) + '\')">Ubah</button>' +
+                '<button class="btn btn-secondary btn-sm" onclick="bukaFormWarga(\'\',\'' + esc(k.id) + '\')">+ Anggota</button>' +
+                (k.statusAktif === 'Aktif' ? '<button class="btn btn-secondary btn-sm" onclick="arsipkanKk(\'' + esc(k.id) + '\',\'' + esc(k.kepalaKeluarga) + '\')">Pindah</button>' : '') +
+                '<button class="btn btn-danger btn-sm" onclick="hapusKk(\'' + esc(k.id) + '\',\'' + esc(k.kepalaKeluarga) + '\')">Hapus</button>' +
+                '</div>')
+              : '';
+            return '<div class="m-card">' +
+              '<div class="m-card-top">' +
+              '<div><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') + ' — ' + esc(k.kepalaKeluarga) + '</div>' +
+              '<div class="m-card-sub">' + esc(k.alamat || '-') + ' &bull; RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</div></div>' +
+              badgeStatus(k.statusAktif) +
+              '</div>' +
+              '<div style="background:#f9fafb;border:1px solid #f1f5f9;border-radius:8px;padding:8px 10px;margin:6px 0;">' + renderKkDanNik(k) + '</div>' +
+              '<div class="m-card-sub">' +
+              (k.noWa ? ('WA: ' + esc(k.noWa) + ' &bull; ') : '') +
+              'Persetujuan WA: <strong>' + (k.setujuWhatsApp ? 'Ya' : 'Tidak') + '</strong>' +
+              '</div>' + aksi + '</div>';
+          }).join('');
+
+          tableHtml = '<div class="table-wrap desktop-only"><table><thead><tr>' +
+            '<th>Blok</th><th>No Rumah</th><th>Kepala Keluarga</th><th>No KK &amp; No NIK</th><th>Alamat</th><th>No WA</th><th>Persetujuan WA</th><th>Status</th>' +
+            (d.bolehEdit ? '<th>Aksi</th>' : '') + '</tr></thead><tbody>' +
+            (d.keluarga.length ? d.keluarga.map(function (k) {
+              return '<tr>' +
+                '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
+                '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
+                '<td><strong>' + esc(k.kepalaKeluarga) + '</strong></td>' +
+                '<td style="min-width:210px">' + renderKkDanNik(k) + '</td>' +
+                '<td>' + esc(k.alamat || '-') + '<br><span style="font-size:11.5px;color:#6b7280">RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</span></td>' +
+                '<td>' + esc(k.noWa || '-') + '</td>' +
+                '<td>' + (k.setujuWhatsApp ? '<span class="badge badge-green">Ya</span>' : '<span class="badge badge-gray">Tidak</span>') + '</td>' +
+                '<td>' + badgeStatus(k.statusAktif) + '</td>' +
+                (d.bolehEdit ? ('<td style="white-space:nowrap">' +
+                  '<button class="btn btn-secondary btn-sm" onclick="bukaFormKeluarga(\'' + esc(k.id) + '\')">Ubah</button> ' +
+                  '<button class="btn btn-secondary btn-sm" onclick="bukaFormWarga(\'\',\'' + esc(k.id) + '\')">+ Anggota</button> ' +
+                  (k.statusAktif === 'Aktif' ? '<button class="btn btn-secondary btn-sm" onclick="arsipkanKk(\'' + esc(k.id) + '\',\'' + esc(k.kepalaKeluarga) + '\')">Pindah</button> ' : '') +
+                  '<button class="btn btn-danger btn-sm" onclick="hapusKk(\'' + esc(k.id) + '\',\'' + esc(k.kepalaKeluarga) + '\')">Hapus</button>' +
+                  '</td>') : '') + '</tr>';
+            }).join('') : '<tr><td colspan="9" style="text-align:center;color:#6b7280">Belum ada data keluarga.</td></tr>') +
+            '</tbody></table></div>' +
+            '<div class="m-list mobile-only">' + (mobileKkCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada data keluarga.</div>') + '</div>';
+        } else {
+          const mobileWrgCards = d.warga.map(function (w) {
+            const aksi = d.bolehEdit
+              ? ('<div class="m-card-actions">' +
+                '<button class="btn btn-secondary btn-sm" onclick="bukaFormWarga(\'' + esc(w.id) + '\')">Ubah</button>' +
+                '<button class="btn btn-danger btn-sm" onclick="hapusWargaItem(\'' + esc(w.id) + '\',\'' + esc(w.nama) + '\')">Hapus</button>' +
+                '</div>')
+              : '';
+            return '<div class="m-card">' +
+              '<div class="m-card-top">' +
+              '<div><div class="m-card-title">' + esc(w.nama) + '</div>' +
+              '<div class="m-card-sub">' + esc(w.hubunganKeluarga) + ' &bull; ' + esc(w.jenisKelamin) + (w.usia !== null ? (' &bull; ' + w.usia + ' th') : '') + '</div></div>' +
+              badgeStatus(w.statusAktif) +
+              '</div>' +
+              '<div class="m-card-sub">KK: ' + esc(w.idKeluarga) + (w.nik ? (' &bull; NIK: ' + esc(w.nik)) : '') + (w.noWa ? (' &bull; WA: ' + esc(w.noWa)) : '') + '</div>' +
+              aksi + '</div>';
+          }).join('');
+
+          tableHtml = '<div class="table-wrap desktop-only"><table><thead><tr>' +
+            '<th>Nama</th><th>JK</th><th>Usia</th><th>Hubungan</th><th>NIK</th><th>No WA</th><th>Status</th>' +
+            (d.bolehEdit ? '<th>Aksi</th>' : '') + '</tr></thead><tbody>' +
+            (d.warga.length ? d.warga.map(function (w) {
+              return '<tr>' +
+                '<td><strong>' + esc(w.nama) + '</strong><br><span style="font-size:11.5px;color:#6b7280">ID KK: ' + esc(w.idKeluarga) + '</span></td>' +
+                '<td>' + esc(w.jenisKelamin) + '</td>' +
+                '<td>' + (w.usia !== null ? (w.usia + ' th') : '-') + '</td>' +
+                '<td>' + esc(w.hubunganKeluarga) + '</td>' +
+                '<td>' + esc(w.nik || '-') + '</td>' +
+                '<td>' + esc(w.noWa || '-') + '</td>' +
+                '<td>' + badgeStatus(w.statusAktif) + '</td>' +
+                (d.bolehEdit ? ('<td style="white-space:nowrap">' +
+                  '<button class="btn btn-secondary btn-sm" onclick="bukaFormWarga(\'' + esc(w.id) + '\')">Ubah</button> ' +
+                  '<button class="btn btn-danger btn-sm" onclick="hapusWargaItem(\'' + esc(w.id) + '\',\'' + esc(w.nama) + '\')">Hapus</button>' +
+                  '</td>') : '') + '</tr>';
+            }).join('') : '<tr><td colspan="8" style="text-align:center;color:#6b7280">Belum ada data warga.</td></tr>') +
+            '</tbody></table></div>' +
+            '<div class="m-list mobile-only">' + (mobileWrgCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada data warga.</div>') + '</div>';
+        }
+
+        const kkAktif = d.keluarga.filter(function (k) { return k.statusAktif === 'Aktif'; }).length;
+        const kkPindah = d.keluarga.filter(function (k) { return k.statusAktif === 'Pindah'; }).length;
+        const kkSetujuWa = d.keluarga.filter(function (k) { return k.statusAktif === 'Aktif' && k.setujuWhatsApp; }).length;
+        const wrgAktif = d.warga.filter(function (w) { return w.statusAktif === 'Aktif'; });
+        const jmlL = wrgAktif.filter(function (w) { return w.jenisKelamin === 'L'; }).length;
+        const jmlP = wrgAktif.filter(function (w) { return w.jenisKelamin === 'P'; }).length;
+        const jmlLansia = wrgAktif.filter(function (w) { return w.usia !== null && w.usia >= 60; }).length;
+
+        const kpiWarga = '<div class="grid-4">' +
+          '<div class="kpi-card kpi-blue clickable" onclick="pilihFilterWargaCepat(\'keluarga\',\'Aktif\')"><div class="kpi-head"><span>Kepala keluarga</span><span class="kpi-pill">' + d.keluarga.length + '</span></div><div class="kpi-body"><div class="kpi-meta">Status aktif</div><div class="kpi-value">' + kkAktif + ' KK</div></div></div>' +
+          '<div class="kpi-card kpi-green clickable" onclick="pilihFilterWargaCepat(\'warga\',\'Aktif\')"><div class="kpi-head"><span>Warga aktif</span></div><div class="kpi-body"><div class="kpi-meta">L ' + jmlL + ' &bull; P ' + jmlP + ' &bull; Lansia ' + jmlLansia + '</div><div class="kpi-value">' + wrgAktif.length + ' Orang</div></div></div>' +
+          '<div class="kpi-card kpi-amber clickable" onclick="pilihFilterWargaCepat(\'keluarga\',\'\')"><div class="kpi-head"><span>Persetujuan WhatsApp</span></div><div class="kpi-body"><div class="kpi-meta">KK aktif yang menyetujui</div><div class="kpi-value">' + kkSetujuWa + ' KK</div></div></div>' +
+          '<div class="kpi-card kpi-red clickable" onclick="pilihFilterWargaCepat(\'keluarga\',\'Pindah\')"><div class="kpi-head"><span>Warga pindah</span>' + (kkPindah > 0 ? '<span class="kpi-pill">' + kkPindah + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Tercatat di arsip</div><div class="kpi-value">' + kkPindah + ' KK</div></div></div>' +
+          '</div>';
+
+        document.getElementById('main-content').innerHTML = kpiWarga + bannerWa + '<div class="card">' + tabHtml + toolbarHtml + tableHtml + '</div>';
+      }).catch(function (err) { toast(err.message, 'error'); });
+    }
+
+    window.gantiTabWarga = function (tab) { wargaTab = tab; terapkanFilterWarga(); };
+    window.pilihFilterWargaCepat = function (tab, status) {
+      wargaTab = tab;
+      muatWarga({ cari: '', status: status || '' });
+    };
+    window.terapkanFilterWarga = function () {
+      const cari = document.getElementById('filter-warga-cari') ? document.getElementById('filter-warga-cari').value : '';
+      const status = document.getElementById('filter-warga-status') ? document.getElementById('filter-warga-status').value : '';
+      muatWarga({ cari: cari, status: status });
+    };
+
+    window.bukaFormKeluarga = function (id) {
+      const existing = id ? (STATE.cache.warga.keluarga || []).find(function (k) { return k.id === id; }) : null;
+      const anggotaKk = existing
+        ? (STATE.cache.warga.warga || []).filter(function (w) { return String(w.idKeluarga) === String(existing.id); })
+        : [];
+
+      const bagianAnggotaHtml = existing
+        ? ('<div style="margin-top:18px;padding-top:14px;border-top:1px solid #e5e7eb;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px;">' +
+          '<strong style="font-size:14px;color:#14532d;">Anggota Keluarga &amp; No NIK (' + anggotaKk.length + ')</strong>' +
+          '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaFormWarga(\'\',\'' + esc(existing.id) + '\')">+ Tambah Anggota</button>' +
+          '</div>' +
+          (anggotaKk.length
+            ? anggotaKk.map(function (a) {
+              return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:6px;background:#f9fafb;">' +
+                '<div style="min-width:0;">' +
+                '<div style="font-weight:600;font-size:13px;">' + esc(a.nama) + ' <span style="font-weight:400;color:#6b7280">(' + esc(a.hubunganKeluarga) + ' &bull; ' + esc(a.jenisKelamin) + ')</span></div>' +
+                '<div style="font-size:12px;color:#4b5563;">NIK: ' + esc(a.nik || '-') + (a.noWa ? (' &bull; WA: ' + esc(a.noWa)) : '') + '</div>' +
+                '</div>' +
+                '<div style="white-space:nowrap;display:flex;gap:4px;">' +
+                '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaFormWarga(\'' + esc(a.id) + '\')">Ubah</button>' +
+                '<button type="button" class="btn btn-danger btn-sm" onclick="hapusWargaItem(\'' + esc(a.id) + '\',\'' + esc(a.nama) + '\')">Hapus</button>' +
+                '</div>' +
+                '</div>';
+            }).join('')
+            : '<div style="font-size:12.5px;color:#6b7280;">Belum ada anggota keluarga tercatat.</div>') +
+          '</div>')
+        : '';
+
+      const html = '<form onsubmit="submitKeluarga(event)">' +
+        '<input type="hidden" id="kk-id" value="' + esc(existing ? existing.id : '') + '">' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Blok</label><input type="text" id="kk-blok" placeholder="Mis. E1" value="' + esc(existing ? existing.blok : '') + '"></div>' +
+        '<div class="form-group"><label>Nomor Rumah</label><input type="text" id="kk-norumah" placeholder="Mis. 01" value="' + esc(existing ? existing.noRumah : '') + '"></div>' +
+        '</div>' +
+        '<div class="form-group"><label>Nama Kepala Keluarga *</label><input type="text" id="kk-nama" required value="' + esc(existing ? existing.kepalaKeluarga : '') + '"></div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>No KK (Opsional)</label><input type="text" id="kk-nokk" value="' + esc(existing ? existing.noKk : '') + '"></div>' +
+        (!existing ? '<div class="form-group"><label>No NIK Kepala Keluarga (Opsional)</label><input type="text" id="kk-nik-kepala" placeholder="16 digit NIK"></div>' : '<div class="form-group"><label>Nomor WhatsApp</label><input type="text" id="kk-wa" placeholder="0812..." value="' + esc(existing.noWa || '') + '"></div>') +
+        '</div>' +
+        '<div class="form-group"><label>Alamat</label><input type="text" id="kk-alamat" value="' + esc(existing ? existing.alamat : '') + '"></div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>RT</label><input type="text" id="kk-rt" value="' + esc(existing ? existing.rt : (STATE.user.rt || STATE.identitas.kodeRt || '04')) + '"></div>' +
+        '<div class="form-group"><label>RW</label><input type="text" id="kk-rw" value="' + esc(existing ? existing.rw : (STATE.user.rw || STATE.identitas.kodeRw || '23')) + '"></div>' +
+        '</div>' +
+        (!existing ? '<div class="form-group"><label>Nomor WhatsApp</label><input type="text" id="kk-wa" placeholder="0812..." value=""></div>' : '') +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Status</label><select id="kk-status"><option value="Aktif"' + (!existing || existing.statusAktif === 'Aktif' ? ' selected' : '') + '>Aktif</option><option value="Rumah Kosong"' + (existing && existing.statusAktif === 'Rumah Kosong' ? ' selected' : '') + '>Rumah Kosong</option><option value="Pindah"' + (existing && existing.statusAktif === 'Pindah' ? ' selected' : '') + '>Pindah</option></select></div>' +
+        '<div class="form-group"><label>Persetujuan Terima WhatsApp</label><select id="kk-setuju-wa"><option value="true"' + (existing && existing.setujuWhatsApp ? ' selected' : '') + '>Ya, Setuju</option><option value="false"' + (!existing || !existing.setujuWhatsApp ? ' selected' : '') + '>Belum / Tidak</option></select></div>' +
+        '</div>' +
+        '<div class="form-group"><label>Catatan</label><input type="text" id="kk-catatan" value="' + esc(existing ? existing.catatan : '') + '"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Simpan Data Keluarga</button></form>' +
+        bagianAnggotaHtml;
+      bukaModal(existing ? 'Ubah Data Keluarga & Anggota' : 'Tambah Kepala Keluarga', html);
+    };
+
+    window.submitKeluarga = function (e) {
+      e.preventDefault();
+      const nikEl = document.getElementById('kk-nik-kepala');
+      api('warga.simpanKeluarga', {
+        id: document.getElementById('kk-id').value,
+        kepalaKeluarga: document.getElementById('kk-nama').value,
+        noRumah: document.getElementById('kk-norumah').value,
+        blok: document.getElementById('kk-blok').value,
+        alamat: document.getElementById('kk-alamat').value,
+        rt: document.getElementById('kk-rt').value,
+        rw: document.getElementById('kk-rw').value,
+        noWa: document.getElementById('kk-wa').value,
+        noKk: document.getElementById('kk-nokk').value,
+        nikKepala: nikEl ? nikEl.value : '',
+        statusAktif: document.getElementById('kk-status').value,
+        setujuWhatsApp: document.getElementById('kk-setuju-wa').value === 'true',
+        catatan: document.getElementById('kk-catatan').value
+      }).then(function () {
+        tutupModal();
+        toast('Data keluarga berhasil disimpan.');
+        muatWarga();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.bukaFormWarga = function (id, defaultIdKeluarga) {
+      const kkList = (STATE.cache.warga && STATE.cache.warga.keluarga) || [];
+      const existing = id ? (STATE.cache.warga.warga || []).find(function (w) { return w.id === id; }) : null;
+      const targetKk = existing ? existing.idKeluarga : (defaultIdKeluarga || '');
+      const kkOptions = kkList.map(function (k) {
+        return '<option value="' + esc(k.id) + '"' + (targetKk === k.id ? ' selected' : '') + '>' + esc((k.noRumah || '-') + (k.blok ? (' Blok ' + k.blok) : '') + ' — ' + k.kepalaKeluarga) + '</option>';
+      }).join('');
+      const html = '<form onsubmit="submitWarga(event)">' +
+        '<input type="hidden" id="wrg-id" value="' + esc(existing ? existing.id : '') + '">' +
+        '<div class="form-group"><label>Keluarga (KK) *</label><select id="wrg-kk" required>' + kkOptions + '</select></div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Nama Lengkap *</label><input type="text" id="wrg-nama" required value="' + esc(existing ? existing.nama : '') + '"></div>' +
+        '<div class="form-group"><label>NIK (Opsional)</label><input type="text" id="wrg-nik" value="' + esc(existing ? existing.nik : '') + '"></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Jenis Kelamin</label><select id="wrg-jk"><option value="L"' + (!existing || existing.jenisKelamin === 'L' ? ' selected' : '') + '>Laki-laki</option><option value="P"' + (existing && existing.jenisKelamin === 'P' ? ' selected' : '') + '>Perempuan</option></select></div>' +
+        '<div class="form-group"><label>Tanggal Lahir</label><input type="date" id="wrg-lahir" value="' + esc(existing ? existing.tanggalLahir : '') + '"></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Hubungan Keluarga</label><select id="wrg-hub">' +
+        ['Kepala Keluarga', 'Istri', 'Suami', 'Anak', 'Orang Tua', 'Famili Lain'].map(function (h) {
+          return '<option value="' + h + '"' + (existing && existing.hubunganKeluarga === h ? ' selected' : '') + '>' + h + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="form-group"><label>Nomor WhatsApp</label><input type="text" id="wrg-wa" value="' + esc(existing ? existing.noWa : '') + '"></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Status</label><select id="wrg-status"><option value="Aktif"' + (!existing || existing.statusAktif === 'Aktif' ? ' selected' : '') + '>Aktif</option><option value="Rumah Kosong"' + (existing && existing.statusAktif === 'Rumah Kosong' ? ' selected' : '') + '>Rumah Kosong</option><option value="Pindah"' + (existing && existing.statusAktif === 'Pindah' ? ' selected' : '') + '>Pindah</option></select></div>' +
+        '<div class="form-group"><label>Persetujuan WA</label><select id="wrg-setuju-wa"><option value="true"' + (existing && existing.setujuWhatsApp ? ' selected' : '') + '>Ya</option><option value="false"' + (!existing || !existing.setujuWhatsApp ? ' selected' : '') + '>Tidak</option></select></div>' +
+        '</div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Simpan Data Warga</button></form>';
+      bukaModal(existing ? 'Ubah Data Warga' : 'Tambah Anggota Warga', html);
+    };
+
+    window.submitWarga = function (e) {
+      e.preventDefault();
+      api('warga.simpanWarga', {
+        id: document.getElementById('wrg-id').value,
+        idKeluarga: document.getElementById('wrg-kk').value,
+        nama: document.getElementById('wrg-nama').value,
+        nik: document.getElementById('wrg-nik').value,
+        jenisKelamin: document.getElementById('wrg-jk').value,
+        tanggalLahir: document.getElementById('wrg-lahir').value,
+        hubunganKeluarga: document.getElementById('wrg-hub').value,
+        noWa: document.getElementById('wrg-wa').value,
+        statusAktif: document.getElementById('wrg-status').value,
+        setujuWhatsApp: document.getElementById('wrg-setuju-wa').value === 'true'
+      }).then(function () {
+        tutupModal();
+        toast('Data warga berhasil disimpan.');
+        muatWarga();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.arsipkanKk = function (id, nama) {
+      if (!confirm('Tandai keluarga ' + nama + ' sebagai Pindah / Arsip?')) return;
+      api('warga.arsipkanKeluarga', { idKeluarga: id }).then(function (res) {
+        toast(res.pesan);
+        muatWarga();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.hapusKk = function (id, nama) {
+      if (!confirm('Hapus permanen data keluarga "' + nama + '" beserta seluruh anggotanya? Tindakan ini tidak dapat dibatalkan.')) return;
+      api('warga.hapusKeluarga', { idKeluarga: id }).then(function (res) {
+        toast(res.pesan);
+        muatWarga();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.hapusWargaItem = function (id, nama) {
+      if (!confirm('Hapus permanen data warga "' + nama + '"? Tindakan ini tidak dapat dibatalkan.')) return;
+      api('warga.hapusWarga', { idWarga: id }).then(function (res) {
+        toast(res.pesan);
+        muatWarga();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.ubahPersetujuanWa = function (setuju) {
+      api('warga.persetujuanWa', { setuju: setuju }).then(function () {
+        toast('Persetujuan WhatsApp berhasil diperbarui.');
+        muatWarga();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.eksporExcelWarga = function () {
+      toast('Menyiapkan file Excel / Spreadsheet...', 'success');
+      api('warga.eksporExcel', {}).then(function (res) {
+        tampilkanHasilEksporExcel(res, 'Data Warga');
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.unduhTemplateExcelWarga = function () {
+      const templateRows = [
+        ['blok', 'noRumah', 'kepalaKeluarga', 'noKk', 'noNik', 'alamat', 'rt', 'rw', 'noWa', 'setujuWhatsApp'],
+        ['E1', '01', 'Ahmad Fauzi', '3276010101010010', '3276011005850001', 'Jl. Melati', '04', '23', '081234567899', 'Ya']
+      ];
+      if (unduhExcelDariBaris('template-impor-warga.xlsx', 'Data Warga', templateRows)) {
+        toast('Template Excel (.xlsx) diunduh.');
+      } else {
+        toast('Library Excel belum termuat. Gunakan impor via Google Spreadsheet.', 'error');
+      }
+    };
+
+    window.bukaModalImporExcel = function () {
+      const html =
+        '<div class="notice">Kolom header wajib: <code>kepalaKeluarga</code>. Kolom lainnya: <code>blok, noRumah, noKk, noNik, alamat, rt, rw, noWa, setujuWhatsApp</code>.<br><strong>Catatan:</strong> Jika <strong>Blok &amp; No Rumah</strong> sudah ada, data lama otomatis <strong>ditimpa</strong> dengan data baru.</div>' +
+        '<div style="margin-bottom:14px;">' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="unduhTemplateExcelWarga()">Unduh Template Excel (.xlsx)</button>' +
+        '</div>' +
+        '<div class="form-group">' +
+        '<label>Cara 1 — Unggah File Excel (.xlsx / .xls)</label>' +
+        '<input type="file" id="impor-excel-file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">' +
+        '</div>' +
+        '<button type="button" class="btn btn-primary btn-block" id="btn-impor-file" onclick="jalankanImporFileExcel()">Impor dari File Excel</button>' +
+        '<hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;">' +
+        '<div class="form-group">' +
+        '<label>Cara 2 — Impor dari Tautan / ID Google Spreadsheet</label>' +
+        '<input type="text" id="impor-gsheet-url" placeholder="https://docs.google.com/spreadsheets/d/...">' +
+        '</div>' +
+        '<button type="button" class="btn btn-secondary btn-block" id="btn-impor-sheet" onclick="jalankanImporSpreadsheet()">Impor dari Google Spreadsheet</button>';
+      bukaModal('Impor Data Keluarga (Excel / Spreadsheet)', html);
+    };
+
+    window.jalankanImporFileExcel = function () {
+      const input = document.getElementById('impor-excel-file');
+      if (!input || !input.files || !input.files[0]) {
+        toast('Pilih file Excel (.xlsx / .xls) terlebih dahulu.', 'error');
+        return;
+      }
+      if (typeof XLSX === 'undefined') {
+        toast('Parser Excel belum termuat. Periksa koneksi internet atau gunakan Cara 2 (Google Spreadsheet).', 'error');
+        return;
+      }
+      const btn = document.getElementById('btn-impor-file');
+      btn.disabled = true;
+      btn.textContent = 'Membaca file Excel...';
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          const sheetName = wb.SheetNames[0];
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+          api('warga.imporExcel', { rows: rows }).then(function (res) {
+            tutupModal();
+            toast('Impor Excel selesai: ' + (res.ditambah || 0) + ' baru, ' + (res.diperbarui || 0) + ' ditimpa.');
+            muatWarga();
+          }).catch(function (err) {
+            btn.disabled = false;
+            btn.textContent = 'Impor dari File Excel';
+            toast(err.message, 'error');
+          });
+        } catch (errRead) {
+          btn.disabled = false;
+          btn.textContent = 'Impor dari File Excel';
+          toast('Gagal membaca file Excel: ' + errRead.message, 'error');
+        }
+      };
+      reader.readAsArrayBuffer(input.files[0]);
+    };
+
+    window.jalankanImporSpreadsheet = function () {
+      const url = (document.getElementById('impor-gsheet-url').value || '').trim();
+      if (!url) {
+        toast('Masukkan tautan atau ID Google Spreadsheet.', 'error');
+        return;
+      }
+      const btn = document.getElementById('btn-impor-sheet');
+      btn.disabled = true;
+      btn.textContent = 'Mengimpor...';
+      api('warga.imporExcel', { spreadsheetUrl: url }).then(function (res) {
+        tutupModal();
+        toast('Impor Google Spreadsheet selesai: ' + (res.ditambah || 0) + ' baru, ' + (res.diperbarui || 0) + ' ditimpa.');
+        muatWarga();
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = 'Impor dari Google Spreadsheet';
+        toast(err.message, 'error');
+      });
+    };
+
+    // ============================================================
+    // MODUL 3 — IURAN & PEMBAYARAN QRIS
+    // ============================================================
+    let iuranTab = 'tagihan';
+    let iuranFilter = { periode: periodeIni(), status: '', cari: '' };
+
+    function muatIuran() {
+      const modeSimplePublik = adalahModePublik() || (STATE.user && STATE.user.peran === 'Warga');
+      if (modeSimplePublik) {
+        document.getElementById('page-title').textContent = 'Pembayaran';
+        document.getElementById('page-subtitle').textContent =
+          String(STATE.identitas.namaRt || 'RT04').replace(/\s+/g, '') + '/' + String(STATE.identitas.namaRw || 'RW23').replace(/\s+/g, '');
+        document.getElementById('topbar-actions').innerHTML = adalahModePublik()
+          ? '<button class="btn btn-secondary btn-sm" onclick="bukaModalLogin()">Masuk Admin</button>'
+          : '';
+
+        api('iuran.daftarTagihan', { periode: '', status: '', cari: '' }).then(function (d) {
+          STATE.cache.iuran = d;
+          renderIuranSimplePublik(d);
+        }).catch(function (err) { toast(err.message, 'error'); });
+        return;
+      }
+
+      document.getElementById('page-title').textContent = 'Iuran & Pembayaran QRIS';
+      document.getElementById('page-subtitle').textContent = 'Batas pembayaran tanggal 10; mulai tanggal 11 berstatus Menunggak';
+
+      Promise.all([
+        api('iuran.daftarTagihan', iuranFilter),
+        api('iuran.daftarJenis', {})
+      ]).then(function (results) {
+        const d = results[0];
+        const jenis = results[1];
+        STATE.cache.iuran = d;
+        STATE.cache.jenisIuran = jenis;
+
+        let actions = '';
+        if (d.bolehKelola) {
+          actions =
+            '<button class="btn btn-primary btn-sm" onclick="bukaModalGenerateTagihan()">Buat Tagihan Bulanan</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="jalankanCekTunggakan()">Perbarui Tunggakan</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="bukaFormJenisIuran()">+ Jenis Iuran</button>';
+        }
+        document.getElementById('topbar-actions').innerHTML = actions;
+
+        const menungguCount = d.pembayaran.filter(function (p) { return p.statusVerifikasi === 'Menunggu Verifikasi'; }).length;
+
+        const bolehRiwayat = Boolean(d.bolehLihatRiwayat);
+        if (!bolehRiwayat && iuranTab === 'pembayaran') {
+          iuranTab = 'tagihan';
+        }
+        if (iuranTab === 'bayar') {
+          iuranTab = 'tagihan';
+        }
+        const tagihanAktif = d.tagihan.filter(function (t) { return t.status !== 'Lunas'; });
+        const tagihanLunas = d.tagihan.filter(function (t) { return t.status === 'Lunas'; });
+        const bayarMenungguByTagihan = {};
+        (d.pembayaran || []).forEach(function (p) {
+          if (p.statusVerifikasi === 'Menunggu Verifikasi' && p.idTagihan && !bayarMenungguByTagihan[p.idTagihan]) {
+            bayarMenungguByTagihan[p.idTagihan] = p.id;
+          }
+        });
+
+        const tabsHtml = '<div class="tabs">' +
+          '<button class="tab-btn ' + (iuranTab === 'tagihan' ? 'active' : '') + '" onclick="gantiTabIuran(\'tagihan\')">Tagihan (' + tagihanAktif.length + ')</button>' +
+          '<button class="tab-btn ' + (iuranTab === 'lunas' ? 'active' : '') + '" onclick="gantiTabIuran(\'lunas\')">Lunas (' + tagihanLunas.length + ')</button>' +
+          (bolehRiwayat ? ('<button class="tab-btn ' + (iuranTab === 'pembayaran' ? 'active' : '') + '" onclick="gantiTabIuran(\'pembayaran\')">Riwayat & Verifikasi (' + menungguCount + ' menunggu)</button>') : '') +
+          '<button class="tab-btn ' + (iuranTab === 'jenis' ? 'active' : '') + '" onclick="gantiTabIuran(\'jenis\')">Jenis Iuran (' + jenis.length + ')</button>' +
+          '</div>';
+
+        let bodyHtml = '';
+        if (iuranTab === 'tagihan') {
+          const toolbar = '<div class="toolbar"><div class="toolbar-filters">' +
+            renderSelectPeriode('flt-iuran-periode', iuranFilter.periode, true) +
+            '<select id="flt-iuran-status"><option value="">Semua Status</option>' +
+            ['Belum Bayar', 'Menunggak', 'Menunggu Verifikasi'].map(function (s) {
+              return '<option value="' + s + '"' + (iuranFilter.status === s ? ' selected' : '') + '>' + s + '</option>';
+            }).join('') + '</select>' +
+            '<input type="text" id="flt-iuran-cari" placeholder="Cari warga / rumah..." value="' + esc(iuranFilter.cari) + '">' +
+            '<button class="btn btn-secondary btn-sm" onclick="terapkanFilterIuran()">Filter</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="resetFilterIuran()">Semua Periode</button>' +
+            '</div></div>';
+
+          const renderStatusTagihan = function (t) {
+            if (t.status === 'Menunggu Verifikasi') {
+              const idBayarPending = bayarMenungguByTagihan[t.id];
+              const onClick = idBayarPending
+                ? ('bukaDetailPembayaran(\'' + esc(idBayarPending) + '\')')
+                : 'bukaIuranTab(\'pembayaran\')';
+              return '<button type="button" onclick="' + onClick + '" title="Klik untuk melihat detail &amp; verifikasi" ' +
+                'style="border:none;background:transparent;padding:0;cursor:pointer;text-decoration:underline;">' +
+                badgeStatus(t.status) + '</button>';
+            }
+            return badgeStatus(t.status);
+          };
+
+          const rows = tagihanAktif.map(function (t) {
+            return '<tr>' +
+              '<td><strong>' + esc((t.blok ? (t.blok + ' ') : '') + (t.noRumah || '-')) + '</strong><br>' + esc(t.kepalaKeluarga) + '</td>' +
+              '<td>' + esc(t.namaIuran) + '<br><span style="font-size:11.5px;color:#6b7280">' + esc(formatNamaBulan(t.periode)) + '</span></td>' +
+              '<td>' + rupiah(t.nominal) + '</td>' +
+              '<td>' + rupiah(t.terbayar) + '</td>' +
+              '<td><strong>' + rupiah(t.sisa) + '</strong></td>' +
+              '<td>' + esc(t.jatuhTempo) + '</td>' +
+              '<td>' + renderStatusTagihan(t) + '</td></tr>';
+          }).join('');
+
+          const mobileCards = tagihanAktif.map(function (t) {
+            return '<div class="m-card">' +
+              '<div class="m-card-top">' +
+              '<div><div class="m-card-title">' + esc((t.blok ? (t.blok + ' ') : '') + (t.noRumah || '-')) + ' — ' + esc(t.kepalaKeluarga) + '</div>' +
+              '<div class="m-card-sub">' + esc(t.namaIuran) + ' &bull; ' + esc(formatNamaBulan(t.periode)) + ' &bull; JT ' + esc(t.jatuhTempo) + '</div></div>' +
+              renderStatusTagihan(t) +
+              '</div>' +
+              '<div class="m-card-grid">' +
+              '<div><div class="m-kv-lbl">Tagihan</div><div class="m-kv-val">' + rupiah(t.nominal) + '</div></div>' +
+              '<div><div class="m-kv-lbl">Terbayar</div><div class="m-kv-val">' + rupiah(t.terbayar) + '</div></div>' +
+              '<div><div class="m-kv-lbl">Sisa</div><div class="m-kv-val" style="color:' + (t.sisa > 0 ? '#b91c1c' : '#14532d') + '">' + rupiah(t.sisa) + '</div></div>' +
+              '</div>' +
+              '</div>';
+          }).join('');
+
+          bodyHtml = toolbar +
+            '<div class="table-wrap desktop-only"><table><thead><tr>' +
+            '<th>Rumah / Warga</th><th>Jenis Iuran</th><th>Tagihan</th><th>Terbayar</th><th>Sisa</th><th>Jatuh Tempo</th><th>Status</th>' +
+            '</tr></thead><tbody>' + (rows || '<tr><td colspan="7" style="text-align:center;color:#6b7280">Tidak ada tagihan yang belum lunas untuk filter ini.</td></tr>') + '</tbody></table></div>' +
+            '<div class="m-list mobile-only">' + (mobileCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Tidak ada tagihan yang belum lunas untuk filter ini.</div>') + '</div>';
+        } else if (iuranTab === 'lunas') {
+          const bayarLunasByTagihan = {};
+          (d.pembayaran || []).forEach(function (p) {
+            if (!p.idTagihan) return;
+            if (p.statusVerifikasi === 'Disetujui' && !bayarLunasByTagihan[p.idTagihan]) {
+              bayarLunasByTagihan[p.idTagihan] = p.id;
+            }
+          });
+          (d.pembayaran || []).forEach(function (p) {
+            if (p.idTagihan && !bayarLunasByTagihan[p.idTagihan]) {
+              bayarLunasByTagihan[p.idTagihan] = p.id;
+            }
+          });
+
+          const toolbarLunas = '<div class="toolbar"><div class="toolbar-filters">' +
+            renderSelectPeriode('flt-iuran-periode', iuranFilter.periode, true) +
+            '<input type="text" id="flt-iuran-cari" placeholder="Cari warga / rumah..." value="' + esc(iuranFilter.cari) + '">' +
+            '<button class="btn btn-secondary btn-sm" onclick="terapkanFilterIuran()">Filter</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="resetFilterIuran()">Semua Periode</button>' +
+            '</div></div>';
+
+          const rowsLunas = tagihanLunas.map(function (t) {
+            const idBayar = bayarLunasByTagihan[t.id];
+            const btnDetail = idBayar
+              ? '<button class="btn btn-secondary btn-sm" onclick="bukaDetailPembayaran(\'' + esc(idBayar) + '\')">Detail</button>'
+              : '-';
+            return '<tr>' +
+              '<td><strong>' + esc((t.blok ? (t.blok + ' ') : '') + (t.noRumah || '-')) + '</strong><br>' + esc(t.kepalaKeluarga) + '</td>' +
+              '<td>' + esc(t.namaIuran) + '<br><span style="font-size:11.5px;color:#6b7280">' + esc(formatNamaBulan(t.periode)) + '</span></td>' +
+              '<td>' + rupiah(t.nominal) + '</td>' +
+              '<td><strong style="color:#14532d">' + rupiah(t.terbayar) + '</strong></td>' +
+              '<td>' + esc(t.jatuhTempo) + '</td>' +
+              '<td>' + badgeStatus('Lunas') + '</td>' +
+              '<td style="white-space:nowrap">' + btnDetail + '</td></tr>';
+          }).join('');
+
+          const mobileLunasCards = tagihanLunas.map(function (t) {
+            const idBayar = bayarLunasByTagihan[t.id];
+            return '<div class="m-card">' +
+              '<div class="m-card-top">' +
+              '<div><div class="m-card-title">' + esc((t.blok ? (t.blok + ' ') : '') + (t.noRumah || '-')) + ' — ' + esc(t.kepalaKeluarga) + '</div>' +
+              '<div class="m-card-sub">' + esc(t.namaIuran) + ' &bull; ' + esc(formatNamaBulan(t.periode)) + '</div></div>' +
+              badgeStatus('Lunas') +
+              '</div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">' +
+              '<strong style="font-size:15px;color:#14532d">' + rupiah(t.terbayar) + '</strong>' +
+              (idBayar ? '<button class="btn btn-secondary btn-sm" onclick="bukaDetailPembayaran(\'' + esc(idBayar) + '\')">Detail</button>' : '') +
+              '</div></div>';
+          }).join('');
+
+          bodyHtml = toolbarLunas +
+            '<div class="table-wrap desktop-only"><table><thead><tr>' +
+            '<th>Rumah / Warga</th><th>Jenis Iuran</th><th>Tagihan</th><th>Terbayar</th><th>Jatuh Tempo</th><th>Status</th><th>Aksi</th>' +
+            '</tr></thead><tbody>' + (rowsLunas || '<tr><td colspan="7" style="text-align:center;color:#6b7280">Belum ada tagihan lunas untuk filter ini.</td></tr>') + '</tbody></table></div>' +
+            '<div class="m-list mobile-only">' + (mobileLunasCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada tagihan lunas untuk filter ini.</div>') + '</div>';
+        } else if (iuranTab === 'pembayaran') {
+          const rows = d.pembayaran.map(function (p) {
+            let aksi = '';
+            if (d.bolehKelola || d.bolehVerifikasi) {
+              aksi += '<button class="btn btn-secondary btn-sm" onclick="bukaDetailPembayaran(\'' + esc(p.id) + '\')">Detail</button> ';
+            }
+            if (d.bolehVerifikasi && p.statusVerifikasi === 'Menunggu Verifikasi') {
+              aksi += '<button class="btn btn-primary btn-sm" onclick="verifikasiBayar(\'' + esc(p.id) + '\',\'Disetujui\')">Setujui</button> ' +
+                '<button class="btn btn-danger btn-sm" onclick="verifikasiBayar(\'' + esc(p.id) + '\',\'Ditolak\')">Tolak</button>';
+            }
+            return '<tr>' +
+              '<td>' + esc(String(p.dibuatPada || '').substring(0, 16).replace('T', ' ')) + '</td>' +
+              '<td><strong>' + esc(p.noRumah) + '</strong> — ' + esc(p.kepalaKeluarga) + '<br><span style="font-size:11.5px;color:#6b7280">' + esc(p.namaIuran || '') + ' (' + esc(formatNamaBulan(p.periode)) + ')</span></td>' +
+              '<td><strong>' + rupiah(p.nominalBayar) + '</strong><br><span style="font-size:11.5px;color:#6b7280">' + esc(p.metode) + '</span></td>' +
+              '<td>' + (p.buktiUrl ? '<button class="btn btn-secondary btn-sm" onclick="bukaDetailPembayaran(\'' + esc(p.id) + '\')">Lihat Bukti</button>' : '-') + '</td>' +
+              '<td>' + badgeStatus(p.statusVerifikasi) + (p.catatanBendahara ? '<br><span style="font-size:11.5px;color:#6b7280">' + esc(p.catatanBendahara) + '</span>' : '') + '</td>' +
+              '<td style="white-space:nowrap">' + aksi + '</td></tr>';
+          }).join('');
+
+          const mobilePayCards = d.pembayaran.map(function (p) {
+            let aksi = '';
+            if (d.bolehKelola || d.bolehVerifikasi) {
+              aksi += '<button class="btn btn-secondary btn-sm" onclick="bukaDetailPembayaran(\'' + esc(p.id) + '\')">Detail</button>';
+            }
+            if (d.bolehVerifikasi && p.statusVerifikasi === 'Menunggu Verifikasi') {
+              aksi += '<button class="btn btn-primary btn-sm" onclick="verifikasiBayar(\'' + esc(p.id) + '\',\'Disetujui\')">Setujui</button>' +
+                '<button class="btn btn-danger btn-sm" onclick="verifikasiBayar(\'' + esc(p.id) + '\',\'Ditolak\')">Tolak</button>';
+            }
+            return '<div class="m-card">' +
+              '<div class="m-card-top">' +
+              '<div><div class="m-card-title">' + esc(p.noRumah) + ' — ' + esc(p.kepalaKeluarga) + '</div>' +
+              '<div class="m-card-sub">' + esc(p.namaIuran || '') + ' (' + esc(formatNamaBulan(p.periode)) + ') &bull; ' + esc(String(p.dibuatPada || '').substring(0, 16).replace('T', ' ')) + '</div></div>' +
+              badgeStatus(p.statusVerifikasi) +
+              '</div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0;">' +
+              '<strong style="font-size:16px;color:#14532d">' + rupiah(p.nominalBayar) + '</strong>' +
+              '<span style="font-size:12px;color:#6b7280">' + esc(p.metode) + '</span>' +
+              '</div>' +
+              (p.catatanBendahara ? '<div class="m-card-sub">Catatan: ' + esc(p.catatanBendahara) + '</div>' : '') +
+              (aksi ? '<div class="m-card-actions">' + aksi + '</div>' : '') +
+              '</div>';
+          }).join('');
+
+          bodyHtml = '<div class="notice notice-warn">Catatan Bendahara: Cocokkan nominal dan waktu transaksi pada mutasi resmi QRIS/rekening sebelum menyetujui. Jangan menandai lunas hanya berdasarkan gambar bukti.</div>' +
+            '<div class="table-wrap desktop-only"><table><thead><tr><th>Waktu</th><th>Warga</th><th>Nominal / Metode</th><th>Bukti</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+            (rows || '<tr><td colspan="6" style="text-align:center;color:#6b7280">Belum ada riwayat pembayaran.</td></tr>') + '</tbody></table></div>' +
+            '<div class="m-list mobile-only">' + (mobilePayCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada riwayat pembayaran.</div>') + '</div>';
+        } else {
+          const rows = jenis.map(function (j) {
+            return '<tr>' +
+              '<td><strong>' + esc(j.nama) + '</strong></td>' +
+              '<td>' + esc(j.kategori) + '</td>' +
+              '<td>' + rupiah(j.nominalDefault) + '</td>' +
+              '<td>' + (j.wajibBulanan ? 'Bulanan Otomatis' : 'Insidental') + '</td>' +
+              '<td>' + (j.aktif ? badgeStatus('Aktif') : '<span class="badge badge-gray">Nonaktif</span>') + '</td>' +
+              (d.bolehKelola ? ('<td style="white-space:nowrap">' +
+                '<button class="btn btn-secondary btn-sm" onclick="bukaFormJenisIuran(\'' + esc(j.id) + '\')">Ubah</button> ' +
+                '<button class="btn btn-danger btn-sm" onclick="hapusJenisIuranItem(\'' + esc(j.id) + '\',\'' + esc(j.nama) + '\')">Hapus</button>' +
+                '</td>') : '<td>-</td>') + '</tr>';
+          }).join('');
+          const mobileJenisCards = jenis.map(function (j) {
+            return '<div class="m-card">' +
+              '<div class="m-card-top">' +
+              '<div><div class="m-card-title">' + esc(j.nama) + '</div><div class="m-card-sub">' + esc(j.kategori) + ' &bull; ' + (j.wajibBulanan ? 'Bulanan' : 'Insidental') + '</div></div>' +
+              (j.aktif ? badgeStatus('Aktif') : '<span class="badge badge-gray">Nonaktif</span>') +
+              '</div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:6px;">' +
+              '<strong style="font-size:15px">' + rupiah(j.nominalDefault) + '</strong>' +
+              (d.bolehKelola ? ('<div style="display:flex;gap:6px;">' +
+                '<button class="btn btn-secondary btn-sm" onclick="bukaFormJenisIuran(\'' + esc(j.id) + '\')">Ubah</button>' +
+                '<button class="btn btn-danger btn-sm" onclick="hapusJenisIuranItem(\'' + esc(j.id) + '\',\'' + esc(j.nama) + '\')">Hapus</button>' +
+                '</div>') : '') +
+              '</div></div>';
+          }).join('');
+          bodyHtml = '<div class="table-wrap desktop-only"><table><thead><tr><th>Nama Iuran</th><th>Kategori</th><th>Nominal</th><th>Sifat</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+            '<div class="m-list mobile-only">' + mobileJenisCards + '</div>';
+        }
+
+        let jmlLunas = 0, nomLunas = 0, jmlTunggak = 0, nomTunggak = 0, jmlBelum = 0, nomBelum = 0, jmlVerif = 0, nomVerif = 0;
+        d.tagihan.forEach(function (t) {
+          if (t.status === 'Lunas') { jmlLunas++; nomLunas += t.terbayar; }
+          else if (t.status === 'Menunggak') { jmlTunggak++; nomTunggak += t.sisa; }
+          else if (t.status === 'Menunggu Verifikasi') { jmlVerif++; nomVerif += t.sisa; }
+          else { jmlBelum++; nomBelum += t.sisa; }
+        });
+
+        const kpiIuran = '<div class="grid-4">' +
+          '<div class="kpi-card kpi-green clickable" onclick="bukaIuranDenganFilter(\'Lunas\')"><div class="kpi-head"><span>Lunas</span><span class="kpi-pill">' + jmlLunas + '</span></div><div class="kpi-body"><div class="kpi-meta">Total terbayar</div><div class="kpi-value">' + rupiah(nomLunas) + '</div></div></div>' +
+          '<div class="kpi-card kpi-red clickable" onclick="bukaIuranDenganFilter(\'Menunggak\')"><div class="kpi-head"><span>Menunggak</span>' + (jmlTunggak > 0 ? '<span class="kpi-pill">' + jmlTunggak + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Tgl 11 - akhir bulan</div><div class="kpi-value">' + rupiah(nomTunggak) + '</div></div></div>' +
+          '<div class="kpi-card kpi-amber clickable" onclick="bukaIuranDenganFilter(\'Belum Bayar\')"><div class="kpi-head"><span>Belum bayar</span>' + (jmlBelum > 0 ? '<span class="kpi-pill">' + jmlBelum + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Tgl 1 - 10</div><div class="kpi-value">' + rupiah(nomBelum) + '</div></div></div>' +
+          '<div class="kpi-card kpi-blue clickable" onclick="' + (bolehRiwayat ? 'bukaIuranTab(\'pembayaran\')' : 'bukaIuranDenganFilter(\'Menunggu Verifikasi\')') + '"><div class="kpi-head"><span>Menunggu verifikasi</span>' + ((bolehRiwayat ? menungguCount : jmlVerif) > 0 ? '<span class="kpi-pill">' + (bolehRiwayat ? menungguCount : jmlVerif) + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Konfirmasi pembayaran</div><div class="kpi-value">' + (bolehRiwayat ? (menungguCount + ' Transaksi') : rupiah(nomVerif)) + '</div></div></div>' +
+          '</div>';
+
+        document.getElementById('main-content').innerHTML = kpiIuran + '<div class="card">' + tabsHtml + bodyHtml + '</div>';
+      }).catch(function (err) { toast(err.message, 'error'); });
+    }
+
+    window.gantiTabIuran = function (tab) {
+      iuranTab = tab;
+      if (tab === 'lunas') iuranFilter.status = '';
+      muatIuran();
+    };
+    window.hapusJenisIuranItem = function (id, nama) {
+      if (!confirm('Hapus jenis iuran "' + nama + '"?')) return;
+      api('iuran.hapusJenis', { idJenis: id }).then(function (res) {
+        toast(res.pesan || 'Jenis iuran berhasil dihapus.');
+        muatIuran();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+    window.bukaIuranTab = function (tab) {
+      iuranTab = tab;
+      if (STATE.menuAktif !== 'iuran') bukaHalaman('iuran');
+      else muatIuran();
+    };
+    window.bukaIuranDenganFilter = function (status) {
+      if (status === 'Lunas') {
+        iuranTab = 'lunas';
+        iuranFilter = { periode: iuranFilter.periode || '', status: '', cari: '' };
+      } else {
+        iuranTab = 'tagihan';
+        iuranFilter = { periode: '', status: status || '', cari: '' };
+      }
+      if (STATE.menuAktif !== 'iuran') bukaHalaman('iuran');
+      else muatIuran();
+    };
+    window.terapkanFilterIuran = function () {
+      const elPeriode = document.getElementById('flt-iuran-periode');
+      const elStatus = document.getElementById('flt-iuran-status');
+      const elCari = document.getElementById('flt-iuran-cari');
+      iuranFilter = {
+        periode: elPeriode ? elPeriode.value : '',
+        status: elStatus ? elStatus.value : '',
+        cari: elCari ? elCari.value : ''
+      };
+      muatIuran();
+    };
+    window.resetFilterIuran = function () {
+      iuranFilter = { periode: '', status: '', cari: '' };
+      muatIuran();
+    };
+
+    window.bukaModalGenerateTagihan = function () {
+      const html = '<form onsubmit="submitGenerateTagihan(event)">' +
+        '<div class="notice">Sistem akan membuat tagihan untuk seluruh KK aktif dan jenis iuran wajib bulanan tanpa menggandakan tagihan yang sudah ada.</div>' +
+        '<div class="form-group"><label>Periode Tagihan</label>' + renderSelectPeriode('gen-periode', periodeIni(), false) + '</div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Buat Tagihan Bulanan</button></form>';
+      bukaModal('Buat Tagihan Bulanan', html);
+    };
+
+    window.submitGenerateTagihan = function (e) {
+      e.preventDefault();
+      api('iuran.generateBulanan', { periode: document.getElementById('gen-periode').value }).then(function (res) {
+        tutupModal();
+        toast('Selesai: ' + res.dibuat + ' tagihan dibuat, ' + res.dilewati + ' sudah ada.');
+        muatIuran();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.jalankanCekTunggakan = function () {
+      api('iuran.perbaruiTunggakan', {}).then(function (res) {
+        toast('Pemeriksaan selesai: ' + res.diperbaruiKeMenunggak + ' tagihan diperbarui menjadi Menunggak.');
+        muatIuran();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.bukaFormJenisIuran = function (id) {
+      const existing = id ? (STATE.cache.jenisIuran || []).find(function (j) { return j.id === id; }) : null;
+      const html = '<form onsubmit="submitJenisIuran(event)">' +
+        '<input type="hidden" id="ji-id" value="' + esc(existing ? existing.id : '') + '">' +
+        '<div class="form-group"><label>Nama Jenis Iuran *</label><input type="text" id="ji-nama" required value="' + esc(existing ? existing.nama : '') + '"></div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Kategori</label><select id="ji-kat">' +
+        ['Keamanan', 'Kebersihan', 'Kas RT', 'Iuran Kegiatan', 'Iuran Khusus'].map(function (k) {
+          return '<option value="' + k + '"' + (existing && existing.kategori === k ? ' selected' : '') + '>' + k + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="form-group"><label>Nominal (Rp) *</label><input type="number" id="ji-nom" required min="1000" value="' + esc(existing ? existing.nominalDefault : 50000) + '"></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Wajib Bulanan?</label><select id="ji-wajib"><option value="true"' + (!existing || existing.wajibBulanan ? ' selected' : '') + '>Ya (otomatis tiap bulan)</option><option value="false"' + (existing && !existing.wajibBulanan ? ' selected' : '') + '>Tidak (insidental)</option></select></div>' +
+        '<div class="form-group"><label>Status</label><select id="ji-aktif"><option value="true"' + (!existing || existing.aktif ? ' selected' : '') + '>Aktif</option><option value="false"' + (existing && !existing.aktif ? ' selected' : '') + '>Nonaktif</option></select></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>RT (kosongkan untuk semua)</label><input type="text" id="ji-rt" value="' + esc(existing ? existing.rt : (STATE.user.rt || STATE.identitas.kodeRt || '04')) + '"></div>' +
+        '<div class="form-group"><label>RW (kosongkan untuk semua)</label><input type="text" id="ji-rw" value="' + esc(existing ? existing.rw : (STATE.user.rw || STATE.identitas.kodeRw || '23')) + '"></div>' +
+        '</div>' +
+        '<div class="form-group"><label>Keterangan</label><input type="text" id="ji-ket" value="' + esc(existing ? existing.keterangan : '') + '"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Simpan Jenis Iuran</button></form>';
+      bukaModal(existing ? 'Ubah Jenis Iuran' : 'Tambah Jenis Iuran', html);
+    };
+
+    window.submitJenisIuran = function (e) {
+      e.preventDefault();
+      api('iuran.simpanJenis', {
+        id: document.getElementById('ji-id').value,
+        nama: document.getElementById('ji-nama').value,
+        kategori: document.getElementById('ji-kat').value,
+        nominalDefault: document.getElementById('ji-nom').value,
+        rt: document.getElementById('ji-rt').value,
+        rw: document.getElementById('ji-rw').value,
+        wajibBulanan: document.getElementById('ji-wajib').value === 'true',
+        aktif: document.getElementById('ji-aktif').value === 'true',
+        keterangan: document.getElementById('ji-ket').value
+      }).then(function () {
+        tutupModal();
+        toast('Jenis iuran disimpan.');
+        muatIuran();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    function ambilSemuaBelumLunasUntukSimple(d) {
+      const peta = (d && d.belumLunasPerKk) || {};
+      const semua = [];
+      Object.keys(peta).forEach(function (idKk) {
+        (peta[idKk] || []).forEach(function (t) {
+          if (t.status !== 'Lunas' && t.status !== 'Menunggu Verifikasi' && t.sisa > 0) {
+            semua.push(t);
+          }
+        });
+      });
+      if (semua.length > 0) {
+        semua.sort(function (a, b) {
+          const ba = String(a.blok || '').toUpperCase();
+          const bb = String(b.blok || '').toUpperCase();
+          if (ba !== bb) return ba.localeCompare(bb, undefined, { numeric: true });
+          const na = String(a.noRumah || '').replace(/^#/, '');
+          const nb = String(b.noRumah || '').replace(/^#/, '');
+          if (na !== nb) return na.localeCompare(nb, undefined, { numeric: true });
+          return String(a.periode || '').localeCompare(String(b.periode || ''));
+        });
+        return semua;
+      }
+      return ((d && d.tagihan) || []).filter(function (t) {
+        return t.status !== 'Lunas' && t.status !== 'Menunggu Verifikasi' && t.sisa > 0;
+      });
+    }
+
+    function bangunHtmlFormSimpleIuran(d, dalamTabAdmin) {
+      const belumLunas = ambilSemuaBelumLunasUntukSimple(d);
+      const periodeSet = {};
+      belumLunas.forEach(function (t) {
+        const p = String(t.periode || '').substring(0, 7);
+        if (p) periodeSet[p] = true;
+      });
+      const daftarPeriode = Object.keys(periodeSet).sort();
+
+      const rtTxt = String(STATE.identitas.namaRt || 'RT04').replace(/\s+/g, '');
+      const rwTxt = String(STATE.identitas.namaRw || 'RW23').replace(/\s+/g, '');
+      const kodeRtAngka = String(STATE.identitas.kodeRt || rtTxt.replace(/\D/g, '') || '04').replace(/\D/g, '').padStart(2, '0');
+      const logoSimple = STATE.identitas.logoUrl
+        ? '<img src="' + esc(STATE.identitas.logoUrl) + '" alt="Logo" style="width:92px;height:92px;border-radius:16px;object-fit:cover;margin:0 auto 12px;display:block;">'
+        : '<div style="width:86px;height:86px;border-radius:18px;background:#14532d;color:#fff;font-weight:700;font-size:26px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;">RT' + esc(kodeRtAngka) + '</div>';
+
+      const opsiBulan = daftarPeriode.map(function (p) {
+        return '<option value="' + esc(p) + '">' + esc(formatNamaBulan(p)) + '</option>';
+      }).join('');
+
+      const isi =
+        '<div style="text-align:center;margin-bottom:18px;">' +
+        logoSimple +
+        '<h2 style="margin:0;font-size:22px;color:#14532d;">Pembayaran</h2>' +
+        '<div style="font-size:12.5px;color:#6b7280;margin-top:3px;">' + esc(rtTxt + '/' + rwTxt) + '</div>' +
+        '</div>' +
+        (daftarPeriode.length
+          ? ('<div class="form-group">' +
+            '<label for="simple-iuran-bulan">Pilih Bulan</label>' +
+            '<select id="simple-iuran-bulan" onchange="pilihBulanSimpleIuran()">' +
+            '<option value="">-- Pilih Bulan Pembayaran --</option>' +
+            opsiBulan +
+            '</select></div>' +
+            '<div id="simple-iuran-detail"></div>')
+          : '<div class="notice notice-green" style="text-align:center;">Belum ada tagihan yang perlu dibayar saat ini.</div>');
+
+      if (dalamTabAdmin) {
+        return '<div style="max-width:560px;margin:8px auto 12px;padding:8px 4px;">' + isi + '</div>';
+      }
+      return '<div class="card" style="max-width:560px;margin:0 auto;padding:24px 20px;">' + isi + '</div>';
+    }
+
+    function renderIuranSimplePublik(d) {
+      document.getElementById('main-content').innerHTML = bangunHtmlFormSimpleIuran(d, false);
+    }
+
+    window.pilihBulanSimpleIuran = function () {
+      const selBulan = document.getElementById('simple-iuran-bulan');
+      const wrap = document.getElementById('simple-iuran-detail');
+      if (!selBulan || !wrap) return;
+      const bulan = selBulan.value;
+      if (!bulan) {
+        wrap.innerHTML = '';
+        return;
+      }
+
+      const d = STATE.cache.iuran || {};
+      const semuaBelumLunas = ambilSemuaBelumLunasUntukSimple(d);
+      // Warga yang muncul adalah yang belum lunas di bulan ini ATAU masih menunggak bulan-bulan sebelumnya
+      const tagihanSampaiBulan = semuaBelumLunas.filter(function (t) {
+        const p = String(t.periode || '').substring(0, 7);
+        return p && p <= bulan;
+      });
+      STATE.cache.simpleSemuaBelumLunas = semuaBelumLunas;
+      STATE.cache.simpleBulanDipilih = bulan;
+
+      const qris = d.infoQris || {};
+      const qrisSrc = qris.qrisImageSrc || qris.qrisUrl || '';
+      const qrisBox = qrisSrc
+        ? '<div class="qris-box" style="margin-top:16px;">' +
+          '<div style="font-weight:600;margin-bottom:6px;">' + esc(qris.namaMerchant || 'QRIS Resmi RT/RW') + '</div>' +
+          '<img src="' + esc(qrisSrc) + '" alt="QRIS Resmi" style="max-width:250px;">' +
+          (qris.catatan ? '<div style="font-size:12px;color:#4b5563;margin-top:6px;">' + esc(qris.catatan) + '</div>' : '') +
+          '<div style="margin-top:10px;"><a href="' + esc(qrisSrc) + '" download="QRIS-Resmi.png" class="btn btn-secondary btn-sm">Simpan Gambar QRIS</a></div>' +
+          '</div>'
+        : '<div class="notice notice-warn" style="margin-top:16px;">Gambar QRIS resmi belum diunggah oleh pengurus di menu Pengaturan.</div>';
+
+      const wargaUnikMap = {};
+      const daftarWargaUnik = [];
+      tagihanSampaiBulan.forEach(function (t) {
+        if (!wargaUnikMap[t.idKeluarga]) {
+          wargaUnikMap[t.idKeluarga] = true;
+          daftarWargaUnik.push(t);
+        }
+      });
+
+      const opsiWarga = daftarWargaUnik.map(function (t) {
+        const labelRumah = (t.blok ? (t.blok + ' ') : '') + (t.noRumah || '-');
+        return '<option value="' + esc(t.idKeluarga) + '">' + esc(labelRumah + ' — ' + t.kepalaKeluarga) + '</option>';
+      }).join('');
+
+      wrap.innerHTML =
+        qrisBox +
+        '<hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0;">' +
+        '<h3 style="margin:0 0 14px;font-size:16px;color:#14532d;">Konfirmasi Pembayaran — ' + esc(formatNamaBulan(bulan)) + '</h3>' +
+        (daftarWargaUnik.length
+          ? ('<form onsubmit="submitKonfirmasiBayar(event)">' +
+            '<input type="hidden" id="byr-tagihan" value="">' +
+            '<input type="hidden" id="byr-bulan" value="' + esc(bulan) + '">' +
+            '<input type="hidden" id="byr-metode" value="QRIS">' +
+            '<div class="form-group"><label>Nama Warga / Rumah *</label>' +
+            '<select id="simple-iuran-warga" required onchange="pilihWargaSimpleIuran()">' +
+            '<option value="">-- Pilih Nama Warga / Rumah --</option>' +
+            opsiWarga +
+            '</select></div>' +
+            '<div id="wrap-simple-bulan-tunggakan" style="display:none;"></div>' +
+            '<div class="form-group"><label>Jenis Iuran *</label>' +
+            '<select id="simple-iuran-jenis" required onchange="pilihJenisSimpleIuran()">' +
+            '<option value="">-- Pilih Jenis Iuran --</option>' +
+            '</select></div>' +
+            '<div class="form-group"><label>Nominal Dibayar (Rp) *</label>' +
+            '<input type="number" id="byr-nom" required min="1000" placeholder="Otomatis terisi setelah pilih jenis iuran"></div>' +
+            '<div class="form-group"><label>Unggah Bukti Pembayaran * (Wajib, gambar maks 3 MB)</label>' +
+            '<input type="file" id="byr-file" accept="image/*" required></div>' +
+            '<div class="form-group"><label>Catatan * (Wajib)</label>' +
+            '<input type="text" id="byr-catatan" required placeholder="Misal: Pembayaran Iuran bulan ' + esc(formatNamaBulan(bulan)) + '"></div>' +
+            '<button type="submit" class="btn btn-primary btn-block" id="btn-submit-bayar">Kirim Konfirmasi Pembayaran</button>' +
+            '</form>')
+          : '<div class="notice notice-green" style="text-align:center;">Semua warga sudah melunasi tagihan sampai bulan ' + esc(formatNamaBulan(bulan)) + '.</div>');
+    };
+
+    window.pilihWargaSimpleIuran = function () {
+      const selWarga = document.getElementById('simple-iuran-warga');
+      const selJenis = document.getElementById('simple-iuran-jenis');
+      const wrapTunggakan = document.getElementById('wrap-simple-bulan-tunggakan');
+      const elTagihan = document.getElementById('byr-tagihan');
+      const elBulan = document.getElementById('byr-bulan');
+      const elNom = document.getElementById('byr-nom');
+      if (!selWarga || !selJenis) return;
+
+      const idKk = selWarga.value;
+      const bulanAwal = STATE.cache.simpleBulanDipilih || '';
+      if (elTagihan) elTagihan.value = '';
+      if (elNom) elNom.value = '';
+      selJenis.innerHTML = '<option value="">-- Pilih Jenis Iuran --</option>';
+
+      if (!idKk) {
+        if (wrapTunggakan) { wrapTunggakan.style.display = 'none'; wrapTunggakan.innerHTML = ''; }
+        if (elBulan) elBulan.value = bulanAwal;
+        return;
+      }
+
+      // Ambil semua tagihan belum lunas milik warga ini (termasuk bulan-bulan sebelumnya)
+      const tagihanWargaSemua = (STATE.cache.simpleSemuaBelumLunas || []).filter(function (t) {
+        const p = String(t.periode || '').substring(0, 7);
+        return String(t.idKeluarga) === String(idKk) && (!bulanAwal || p <= bulanAwal);
+      }).sort(function (a, b) {
+        return String(a.periode || '').localeCompare(String(b.periode || ''));
+      });
+      STATE.cache.simpleTagihanWargaAktif = tagihanWargaSemua;
+
+      const bulanUnikMap = {};
+      const daftarBulanBelumLunas = [];
+      tagihanWargaSemua.forEach(function (t) {
+        const p = String(t.periode || '').substring(0, 7);
+        if (p && !bulanUnikMap[p]) {
+          bulanUnikMap[p] = t.status;
+          daftarBulanBelumLunas.push(p);
+        }
+      });
+
+      const adaBulanSebelumnya = daftarBulanBelumLunas.some(function (p) { return p < bulanAwal; });
+
+      if (wrapTunggakan && (daftarBulanBelumLunas.length > 1 || adaBulanSebelumnya)) {
+        const bulanTunggakTeks = daftarBulanBelumLunas
+          .filter(function (p) { return p < bulanAwal; })
+          .map(function (p) { return formatNamaBulan(p); })
+          .join(', ');
+        const pesanInfo = adaBulanSebelumnya
+          ? ('Tercatat masih ada tagihan bulan sebelumnya yang belum lunas (<strong>' + esc(bulanTunggakTeks) + '</strong>). Silakan pilih bulan yang akan dibayar:')
+          : 'Terdapat lebih dari satu bulan yang belum lunas. Silakan pilih bulan yang akan dibayar:';
+
+        wrapTunggakan.innerHTML =
+          '<div class="notice notice-warn" style="margin-bottom:10px;">' + pesanInfo + '</div>' +
+          '<div class="form-group"><label>Bayar Untuk Bulan *</label>' +
+          '<select id="simple-iuran-bulan-bayar" required onchange="pilihBulanBayarSimpleIuran()">' +
+          '<option value="">-- Pilih Bulan yang Akan Dibayar --</option>' +
+          daftarBulanBelumLunas.map(function (p) {
+            return '<option value="' + esc(p) + '">' + esc(formatNamaBulan(p) + ' (' + bulanUnikMap[p] + ')') + '</option>';
+          }).join('') +
+          '</select></div>';
+        wrapTunggakan.style.display = '';
+        if (elBulan) elBulan.value = '';
+      } else {
+        if (wrapTunggakan) { wrapTunggakan.style.display = 'none'; wrapTunggakan.innerHTML = ''; }
+        const targetBulan = daftarBulanBelumLunas[0] || bulanAwal;
+        if (elBulan) elBulan.value = targetBulan;
+        isiOpsiJenisSimpleIuran(targetBulan);
+      }
+    };
+
+    function isiOpsiJenisSimpleIuran(periodeTerpilih) {
+      const selJenis = document.getElementById('simple-iuran-jenis');
+      const elTagihan = document.getElementById('byr-tagihan');
+      const elNom = document.getElementById('byr-nom');
+      const elCatatan = document.getElementById('byr-catatan');
+      if (!selJenis) return;
+
+      if (elTagihan) elTagihan.value = '';
+      if (elNom) elNom.value = '';
+
+      if (!periodeTerpilih) {
+        selJenis.innerHTML = '<option value="">-- Pilih Jenis Iuran --</option>';
+        return;
+      }
+
+      if (elCatatan) {
+        elCatatan.placeholder = 'Misal: Pembayaran Iuran bulan ' + formatNamaBulan(periodeTerpilih);
+      }
+
+      const tagihanBulanIni = (STATE.cache.simpleTagihanWargaAktif || []).filter(function (t) {
+        return String(t.periode || '').substring(0, 7) === periodeTerpilih;
+      });
+
+      selJenis.innerHTML = '<option value="">-- Pilih Jenis Iuran --</option>' +
+        tagihanBulanIni.map(function (t) {
+          return '<option value="' + esc(t.id) + '">' + esc(t.namaIuran + ' (' + rupiah(t.sisa) + ')') + '</option>';
+        }).join('');
+    }
+
+    window.pilihBulanBayarSimpleIuran = function () {
+      const selBulanBayar = document.getElementById('simple-iuran-bulan-bayar');
+      const elBulan = document.getElementById('byr-bulan');
+      if (!selBulanBayar) return;
+      const p = selBulanBayar.value;
+      if (elBulan) elBulan.value = p;
+      isiOpsiJenisSimpleIuran(p);
+    };
+
+    window.pilihJenisSimpleIuran = function () {
+      const selJenis = document.getElementById('simple-iuran-jenis');
+      const elTagihan = document.getElementById('byr-tagihan');
+      const elNom = document.getElementById('byr-nom');
+      if (!selJenis) return;
+
+      const idTagihan = selJenis.value;
+      const item = (STATE.cache.simpleTagihanWargaAktif || []).find(function (t) { return t.id === idTagihan; });
+      if (!item) {
+        if (elTagihan) elTagihan.value = '';
+        if (elNom) elNom.value = '';
+        return;
+      }
+      if (elTagihan) elTagihan.value = item.id;
+      if (elNom) {
+        elNom.max = item.sisa;
+        elNom.value = item.sisa;
+      }
+    };
+
+    window.bukaModalBayarQris = function (idTagihan) {
+      const d = STATE.cache.iuran;
+      const t = d.tagihan.find(function (x) { return x.id === idTagihan; });
+      if (!t) return;
+      const q = d.infoQris || {};
+      const qrisSrc = q.qrisImageSrc || q.qrisUrl || '';
+      const qrisBlock = qrisSrc
+        ? '<div class="qris-box"><div style="font-weight:600;margin-bottom:8px;">' + esc(q.namaMerchant || 'QRIS Resmi Pengurus') + '</div>' +
+        '<img src="' + esc(qrisSrc) + '" alt="QRIS Resmi" style="display:block;margin:0 auto 10px;"><div style="margin-top:8px;">' +
+        '<a href="' + esc(qrisSrc) + '" download="QRIS-' + esc((q.namaMerchant || 'RT').replace(/\s+/g, '-')) + '.png" class="btn btn-secondary btn-sm">Simpan Gambar QRIS</a></div></div>'
+        : '<div class="notice notice-warn">Pengurus belum mengunggah gambar QRIS resmi di menu Pengaturan. Anda tetap dapat mengirim konfirmasi pembayaran transfer.</div>';
+
+      // Daftar semua bulan yang belum lunas milik KK ini (termasuk tunggakan bulan-bulan sebelumnya)
+      const daftarBelumLunas = (d.belumLunasPerKk && d.belumLunasPerKk[t.idKeluarga] && d.belumLunasPerKk[t.idKeluarga].length)
+        ? d.belumLunasPerKk[t.idKeluarga]
+        : [t];
+      STATE.cache.pilihanTagihanBayar = daftarBelumLunas;
+
+      const opsiBulan = daftarBelumLunas.map(function (item) {
+        const label = formatNamaBulan(item.periode) + ' — ' + item.namaIuran + ' (Sisa ' + rupiah(item.sisa) + ') [' + item.status + ']';
+        return '<option value="' + esc(item.id) + '" data-periode="' + esc(item.periode) + '"' + (item.id === t.id ? ' selected' : '') + '>' + esc(label) + '</option>';
+      }).join('');
+
+      const infoTunggakLain = daftarBelumLunas.length > 1
+        ? '<br><span style="font-size:11.5px;color:#b91c1c">Terdapat <strong>' + daftarBelumLunas.length + ' bulan</strong> tagihan yang belum lunas. Pilih bulan yang ingin dibayar di bawah.</span>'
+        : '';
+
+      const html = qrisBlock +
+        '<div class="notice" id="byr-info-tagihan">Tagihan: <strong>' + esc(t.namaIuran) + ' (' + esc(formatNamaBulan(t.periode)) + ')</strong><br>Sisa Tagihan: <strong>' + rupiah(t.sisa) + '</strong>' +
+        (d.izinkanBayarSebagian ? '<br><span style="font-size:11.5px">Pembayaran sebagian diaktifkan pengurus.</span>' : '') +
+        infoTunggakLain + '</div>' +
+        '<form onsubmit="submitKonfirmasiBayar(event)">' +
+        '<input type="hidden" id="byr-tagihan" value="' + esc(t.id) + '">' +
+        '<input type="hidden" id="byr-bulan" value="' + esc(String(t.periode || periodeIni()).substring(0, 7)) + '">' +
+        '<div class="form-group"><label>Pembayaran untuk Bulan * (Menampilkan semua bulan belum lunas)</label>' +
+        '<select id="byr-tagihan-pilih" required onchange="ubahPilihanBulanBayar()">' + opsiBulan + '</select></div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Nominal Dibayar (Rp) *</label><input type="number" id="byr-nom" required min="1" max="' + t.sisa + '" value="' + t.sisa + '"' + (d.izinkanBayarSebagian ? '' : ' readonly') + '></div>' +
+        '<div class="form-group"><label>Metode Pembayaran *</label><select id="byr-metode"><option value="QRIS">QRIS</option><option value="Transfer Bank">Transfer Bank</option></select></div>' +
+        '</div>' +
+        '<div class="form-group"><label>Unggah Bukti Pembayaran * (Wajib, gambar maks 3 MB)</label><input type="file" id="byr-file" accept="image/*" required></div>' +
+        '<div class="form-group"><label>Catatan * (Wajib)</label><input type="text" id="byr-catatan" required placeholder="Misal: Pembayaran a.n. Budi bulan ' + esc(formatNamaBulan(t.periode)) + '"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block" id="btn-submit-bayar">Kirim Konfirmasi Pembayaran</button></form>';
+      bukaModal('Pembayaran Iuran & Konfirmasi', html);
+    };
+
+    window.ubahPilihanBulanBayar = function () {
+      const sel = document.getElementById('byr-tagihan-pilih');
+      if (!sel) return;
+      const idDipilih = sel.value;
+      const daftar = STATE.cache.pilihanTagihanBayar || [];
+      const item = daftar.find(function (x) { return x.id === idDipilih; });
+      if (!item) return;
+
+      document.getElementById('byr-tagihan').value = item.id;
+      document.getElementById('byr-bulan').value = String(item.periode || '').substring(0, 7);
+      const nomInput = document.getElementById('byr-nom');
+      if (nomInput) {
+        nomInput.max = item.sisa;
+        nomInput.value = item.sisa;
+      }
+      const infoEl = document.getElementById('byr-info-tagihan');
+      if (infoEl) {
+        const izinkan = STATE.cache.iuran && STATE.cache.iuran.izinkanBayarSebagian;
+        infoEl.innerHTML = 'Tagihan: <strong>' + esc(item.namaIuran) + ' (' + esc(formatNamaBulan(item.periode)) + ')</strong><br>Sisa Tagihan: <strong>' + rupiah(item.sisa) + '</strong>' +
+          (izinkan ? '<br><span style="font-size:11.5px">Pembayaran sebagian diaktifkan pengurus.</span>' : '') +
+          (daftar.length > 1 ? ('<br><span style="font-size:11.5px;color:#b91c1c">Terdapat <strong>' + daftar.length + ' bulan</strong> tagihan yang belum lunas.</span>') : '');
+      }
+    };
+
+    window.submitKonfirmasiBayar = function (e) {
+      e.preventDefault();
+      const fileInput = document.getElementById('byr-file');
+      const catatanVal = (document.getElementById('byr-catatan').value || '').trim();
+      const bulanVal = (document.getElementById('byr-bulan').value || '').trim();
+      if (!bulanVal) {
+        toast('Pilih bulan pembayaran terlebih dahulu.', 'error');
+        return;
+      }
+      if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+        toast('Unggah bukti pembayaran wajib diisi terlebih dahulu.', 'error');
+        return;
+      }
+      if (!catatanVal) {
+        toast('Catatan pembayaran wajib diisi.', 'error');
+        return;
+      }
+      const btn = document.getElementById('btn-submit-bayar');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan & membuka WhatsApp...';
+
+      // Buka tab terlebih dahulu secara sinkron agar tidak diblokir popup blocker HP/browser
+      let waWindow = null;
+      try {
+        waWindow = window.open('about:blank', '_blank');
+      } catch (errWin) { }
+
+      bacaFileBase64(fileInput).then(function (fileObj) {
+        return api('iuran.kirimKonfirmasi', {
+          idTagihan: document.getElementById('byr-tagihan').value,
+          periodeBayar: bulanVal,
+          nominalBayar: document.getElementById('byr-nom').value,
+          metode: document.getElementById('byr-metode').value,
+          catatanWarga: catatanVal,
+          buktiBase64: fileObj ? fileObj.base64 : '',
+          buktiMimeType: fileObj ? fileObj.mimeType : ''
+        });
+      }).then(function (res) {
+        toast('Konfirmasi tercatat & diarahkan ke WhatsApp Bendahara.');
+        muatIuran();
+
+        if (res.waKonfirmasiUrl) {
+          if (waWindow && !waWindow.closed) {
+            waWindow.location.href = res.waKonfirmasiUrl;
+          } else {
+            window.open(res.waKonfirmasiUrl, '_blank', 'noopener');
+          }
+        } else if (waWindow && !waWindow.closed) {
+          waWindow.close();
+        }
+
+        const htmlSukses =
+          '<div class="notice notice-green">Konfirmasi pembayaran (ID: <code>' + esc(res.id) + '</code>) berhasil dicatat dan WhatsApp telah dibuka ke nomor tujuan' +
+          (res.waBendahara ? (' (<strong>' + esc(res.waBendahara) + '</strong>)') : '') + '.</div>' +
+          '<p style="font-size:13px;color:#374151;margin:0 0 14px;">Silakan tekan tombol <strong>Kirim</strong> di aplikasi WhatsApp Anda. Jika WhatsApp belum terbuka otomatis, klik tombol di bawah:</p>' +
+          '<div style="display:grid;gap:8px;">' +
+          '<a href="' + esc(res.waKonfirmasiUrl) + '" target="_blank" rel="noopener" class="btn btn-primary btn-block">Buka WhatsApp Sekarang</a>' +
+          '<button type="button" class="btn btn-secondary btn-block" onclick="tutupModal()">Tutup</button>' +
+          '</div>';
+        bukaModal('Konfirmasi Pembayaran', htmlSukses);
+      }).catch(function (err) {
+        if (waWindow && !waWindow.closed) waWindow.close();
+        btn.disabled = false;
+        btn.textContent = 'Kirim Konfirmasi Pembayaran';
+        toast(err.message, 'error');
+      });
+    };
+
+    window.bukaModalCatatTunai = function (idTagihan) {
+      const t = STATE.cache.iuran.tagihan.find(function (x) { return x.id === idTagihan; });
+      if (!t) return;
+      const html = '<form onsubmit="submitCatatTunai(event)">' +
+        '<input type="hidden" id="tunai-tagihan" value="' + esc(t.id) + '">' +
+        '<div class="notice">Mencatat pembayaran tunai langsung untuk <strong>' + esc(t.kepalaKeluarga) + ' (' + esc(t.noRumah) + ')</strong>. Sisa: <strong>' + rupiah(t.sisa) + '</strong>.</div>' +
+        '<div class="form-group"><label>Nominal Diterima (Rp) *</label><input type="number" id="tunai-nom" required min="1" max="' + t.sisa + '" value="' + t.sisa + '"></div>' +
+        '<div class="form-group"><label>Catatan</label><input type="text" id="tunai-catatan" value="Diterima tunai"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Simpan & Catat ke Kas</button></form>';
+      bukaModal('Catat Pembayaran Tunai', html);
+    };
+
+    window.submitCatatTunai = function (e) {
+      e.preventDefault();
+      api('iuran.catatTunai', {
+        idTagihan: document.getElementById('tunai-tagihan').value,
+        nominalBayar: document.getElementById('tunai-nom').value,
+        catatan: document.getElementById('tunai-catatan').value
+      }).then(function (res) {
+        tutupModal();
+        toast('Pembayaran dicatat (' + res.statusTagihan + ') dan masuk ke Kas.');
+        muatIuran();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    let zoomScale = 1;
+    window.bukaZoomGambar = function (src, judul) {
+      if (!src) return;
+      zoomScale = 1;
+      let overlay = document.getElementById('img-zoom-overlay');
+      if (overlay) overlay.remove();
+      overlay = document.createElement('div');
+      overlay.id = 'img-zoom-overlay';
+      overlay.className = 'zoom-overlay';
+      overlay.innerHTML =
+        '<div class="zoom-toolbar">' +
+        '<div style="font-weight:600;font-size:14px;">' + esc(judul || 'Bukti Pembayaran') + '</div>' +
+        '<div class="zoom-controls">' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="ubahZoomGambar(-0.25)">-</button>' +
+        '<span id="zoom-pct" style="min-width:44px;text-align:center;font-size:12.5px;">100%</span>' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="ubahZoomGambar(0.25)">+</button>' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="resetZoomGambar()">Reset</button>' +
+        '<button type="button" class="btn btn-danger btn-sm" onclick="tutupZoomGambar()">Tutup</button>' +
+        '</div>' +
+        '</div>' +
+        '<div class="zoom-stage" onclick="if(event.target===this)tutupZoomGambar()">' +
+        '<img id="zoom-img-el" src="' + esc(src) + '" alt="Bukti Pembayaran" onclick="ubahZoomGambar(0.5)">' +
+        '</div>';
+      document.body.appendChild(overlay);
+    };
+    window.ubahZoomGambar = function (delta) {
+      zoomScale = Math.min(4, Math.max(0.5, zoomScale + delta));
+      const img = document.getElementById('zoom-img-el');
+      const pct = document.getElementById('zoom-pct');
+      if (img) img.style.transform = 'scale(' + zoomScale + ')';
+      if (pct) pct.textContent = Math.round(zoomScale * 100) + '%';
+    };
+    window.resetZoomGambar = function () {
+      zoomScale = 1;
+      ubahZoomGambar(0);
+    };
+    window.tutupZoomGambar = function () {
+      const overlay = document.getElementById('img-zoom-overlay');
+      if (overlay) overlay.remove();
+    };
+
+    window.bukaZoomBuktiAktif = function (judul) {
+      bukaZoomGambar(STATE.cache.buktiZoomSrc, judul);
+    };
+
+    window.bukaDetailPembayaran = function (idPembayaran) {
+      bukaModal('Detail Pembayaran', '<div style="padding:12px 0;color:#6b7280;">Memuat detail pembayaran &amp; bukti...</div>');
+      api('iuran.detailPembayaran', { idPembayaran: idPembayaran }).then(function (p) {
+        STATE.cache.buktiZoomSrc = p.buktiImageSrc || '';
+        const judulZoom = 'Bukti Pembayaran ' + String(p.noRumah || '').replace(/'/g, '');
+        const buktiHtml = p.buktiImageSrc
+          ? '<div class="qris-box" style="margin-top:10px;"><div style="font-size:12px;color:#6b7280;margin-bottom:6px;">Bukti Pembayaran (klik gambar untuk memperbesar)</div>' +
+          '<img src="' + esc(p.buktiImageSrc) + '" alt="Bukti Pembayaran" class="zoomable-img" onclick="bukaZoomBuktiAktif(\'' + esc(judulZoom) + '\')" style="max-width:100%;max-height:360px;object-fit:contain;display:block;margin:0 auto 8px;">' +
+          '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomBuktiAktif(\'' + esc(judulZoom) + '\')">Perbesar / Zoom Foto</button></div>'
+          : '<div class="notice">Warga tidak melampirkan foto bukti pembayaran.</div>';
+
+        const aksiVerifHtml = (p.bolehVerifikasi && p.statusVerifikasi === 'Menunggu Verifikasi')
+          ? '<div style="margin-top:14px;padding-top:12px;border-top:1px solid #e5e7eb;">' +
+          '<div class="form-group"><label>Catatan Bendahara</label><input type="text" id="det-catatan-bend" value="Cocok dengan mutasi pembayaran"></div>' +
+          '<div style="display:flex;gap:8px;">' +
+          '<button type="button" class="btn btn-primary" style="flex:1" onclick="verifikasiDariDetail(\'' + esc(p.id) + '\',\'Disetujui\')">Setujui &amp; Catat ke Kas</button>' +
+          '<button type="button" class="btn btn-danger" onclick="verifikasiDariDetail(\'' + esc(p.id) + '\',\'Ditolak\')">Tolak</button>' +
+          '</div></div>'
+          : '';
+
+        const html =
+          '<table style="width:100%;font-size:13px;border-collapse:collapse;">' +
+          '<tr><td style="padding:5px 0;color:#6b7280;width:155px">ID Pembayaran</td><td style="padding:5px 0"><code>' + esc(p.id) + '</code></td></tr>' +
+          '<tr><td style="padding:5px 0;color:#6b7280">Status Verifikasi</td><td style="padding:5px 0">' + badgeStatus(p.statusVerifikasi) + '</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#6b7280">Warga / No Rumah</td><td style="padding:5px 0"><strong>' + esc(p.noRumah) + ' — ' + esc(p.kepalaKeluarga) + '</strong>' + (p.noWa ? (' (' + esc(p.noWa) + ')') : '') + '</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#6b7280">Tagihan</td><td style="padding:5px 0">' + esc(p.namaIuran) + ' (' + esc(formatNamaBulan(p.periode)) + ') &bull; Total ' + rupiah(p.nominalTagihan) + ' &bull; Sisa ' + rupiah(p.sisaTagihan) + '</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#6b7280">Nominal Dibayar</td><td style="padding:5px 0"><strong style="font-size:15px;color:#14532d">' + rupiah(p.nominalBayar) + '</strong> (' + esc(p.metode) + ')</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#6b7280">Waktu Konfirmasi</td><td style="padding:5px 0">' + esc(String(p.dibuatPada || '').substring(0, 19).replace('T', ' ')) + '</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#6b7280">Catatan Warga</td><td style="padding:5px 0">' + esc(p.catatanWarga) + '</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#6b7280">Diverifikasi Oleh</td><td style="padding:5px 0">' + esc(p.diverifikasiOleh) + (p.diverifikasiPada && p.diverifikasiPada !== '-' ? (' (' + esc(String(p.diverifikasiPada).substring(0, 16).replace('T', ' ')) + ')') : '') + '</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#6b7280">Catatan Bendahara</td><td style="padding:5px 0">' + esc(p.catatanBendahara) + '</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#6b7280">ID Kas Terkait</td><td style="padding:5px 0"><code>' + esc(p.idKas) + '</code></td></tr>' +
+          '</table>' +
+          buktiHtml +
+          aksiVerifHtml;
+        bukaModal('Detail Pembayaran', html);
+      }).catch(function (err) {
+        tutupModal();
+        toast(err.message, 'error');
+      });
+    };
+
+    function prosesVerifikasiPembayaran(idPembayaran, keputusan, catatanBendahara) {
+      // Buka tab WA secara sinkron saat Disetujui agar tidak diblokir popup blocker browser/HP
+      let waWindow = null;
+      if (keputusan === 'Disetujui') {
+        try { waWindow = window.open('about:blank', '_blank'); } catch (errWin) { }
+      }
+
+      api('iuran.verifikasi', {
+        idPembayaran: idPembayaran,
+        keputusan: keputusan,
+        catatanBendahara: catatanBendahara
+      }).then(function (res) {
+        toast('Pembayaran ' + keputusan + (res.statusTagihan ? ' — Tagihan: ' + res.statusTagihan : ''));
+        muatIuran();
+
+        if (keputusan === 'Disetujui' && res.waKonfirmasiLunasUrl) {
+          if (waWindow && !waWindow.closed) {
+            waWindow.location.href = res.waKonfirmasiLunasUrl;
+          } else {
+            window.open(res.waKonfirmasiLunasUrl, '_blank', 'noopener');
+          }
+          const htmlWa =
+            '<div class="notice notice-green">Pembayaran telah <strong>Disetujui &amp; Dicatat ke Kas</strong>.</div>' +
+            '<p style="font-size:13px;color:#374151;margin:0 0 12px;">WhatsApp konfirmasi lunas untuk <strong>' + esc(res.namaPembayar || 'Warga') + '</strong>' +
+            (res.waPembayar ? (' (' + esc(res.waPembayar) + ')') : ' (nomor WA belum terdaftar, pilih kontak di WhatsApp)') +
+            ' telah disiapkan. Jika belum terbuka otomatis, klik tombol di bawah:</p>' +
+            '<div style="display:grid;gap:8px;">' +
+            '<a href="' + esc(res.waKonfirmasiLunasUrl) + '" target="_blank" rel="noopener" class="btn btn-primary btn-block">Kirim WA ke Pembayar</a>' +
+            '<button type="button" class="btn btn-secondary btn-block" onclick="tutupModal()">Tutup</button>' +
+            '</div>';
+          bukaModal('Konfirmasi Lunas ke Pembayar', htmlWa);
+        } else {
+          if (waWindow && !waWindow.closed) waWindow.close();
+          tutupModal();
+        }
+      }).catch(function (err) {
+        if (waWindow && !waWindow.closed) waWindow.close();
+        toast(err.message, 'error');
+      });
+    }
+
+    window.verifikasiDariDetail = function (idPembayaran, keputusan) {
+      const cat = document.getElementById('det-catatan-bend') ? document.getElementById('det-catatan-bend').value : '';
+      prosesVerifikasiPembayaran(
+        idPembayaran,
+        keputusan,
+        cat || (keputusan === 'Disetujui' ? 'Cocok dengan mutasi pembayaran' : 'Mutasi belum masuk')
+      );
+    };
+
+    window.verifikasiBayar = function (idPembayaran, keputusan) {
+      const catatan = prompt('Catatan Bendahara untuk keputusan "' + keputusan + '":', keputusan === 'Disetujui' ? 'Cocok dengan mutasi pembayaran' : 'Mutasi belum masuk');
+      if (catatan === null) return;
+      prosesVerifikasiPembayaran(idPembayaran, keputusan, catatan);
+    };
+
+    // ============================================================
+    // MODUL 4 — WHATSAPP (MANUAL & CLOUD API)
+    // ============================================================
+    function muatWhatsApp() {
+      document.getElementById('page-title').textContent = 'Pengingat WhatsApp';
+      document.getElementById('page-subtitle').textContent = 'Mode manual via tautan resmi wa.me dan opsi Cloud API otomatis';
+
+      api('wa.daftar', { hanyaMenunggak: false }).then(function (d) {
+        STATE.cache.wa = d;
+        const st = d.statusCloudApi;
+        const daftarAdaWa = d.daftar.filter(function (x) { return Boolean(x.waUrl); });
+        let actions = '';
+        if (daftarAdaWa.length > 0) {
+          actions += '<button class="btn btn-primary btn-sm" onclick="kirimPengingatKeSemua()">Kirim Pengingat ke Semua (' + daftarAdaWa.length + ')</button>';
+        }
+        if (STATE.user.peran === 'Administrator') {
+          actions += '<button class="btn btn-secondary btn-sm" onclick="bukaModalKredensialWa()">Konfigurasi Cloud API</button>';
+        }
+        if (st.siap) {
+          actions += '<button class="btn btn-secondary btn-sm" onclick="jalankanWaOtomatisManual()">Jalankan Cloud API</button>';
+        }
+        document.getElementById('topbar-actions').innerHTML = actions;
+
+        const infoCloud = '<div class="notice ' + (st.siap ? 'notice-green' : 'notice-warn') + '">' +
+          '<strong>Mode Otomatis (WhatsApp Business Cloud API):</strong> ' +
+          (st.siap ? ('Siap (Template: ' + esc(st.templateNama) + ', jeda ' + st.jedaHari + ' hari, aktif mulai tanggal 11).') : esc(st.alasanBelumSiap)) +
+          '</div>';
+
+        const rowsDaftar = d.daftar.map(function (item) {
+          const tombol = item.waUrl
+            ? '<button class="btn btn-primary btn-sm" onclick="kirimPengingatManual(\'' + esc(item.idTagihan) + '\')">Kirim Pengingat</button>'
+            : '<span class="badge badge-gray">No WA Kosong</span>';
+          return '<tr>' +
+            '<td><strong>' + esc(item.noRumah) + '</strong> — ' + esc(item.kepalaKeluarga) + '<br><span style="font-size:11.5px;color:#6b7280">' + esc(item.noWa || '-') + '</span></td>' +
+            '<td>' + esc(item.namaIuran) + ' (' + esc(item.periode) + ')<br><strong>' + rupiah(item.sisa) + '</strong></td>' +
+            '<td>' + badgeStatus(item.statusTagihan) + '</td>' +
+            '<td>' + (item.setujuWhatsApp ? '<span class="badge badge-green">Setuju</span>' : '<span class="badge badge-gray">Belum Setuju</span>') + '</td>' +
+            '<td style="font-size:12px;color:#4b5563">' + esc(item.statusTerakhir) + '</td>' +
+            '<td>' + tombol + '</td></tr>';
+        }).join('');
+
+        const rowsRiwayat = d.riwayat.map(function (r) {
+          return '<tr>' +
+            '<td>' + esc(String(r.dibuatPada || '').substring(0, 16).replace('T', ' ')) + '</td>' +
+            '<td>' + esc(r.namaPenerima) + '<br><span style="font-size:11.5px;color:#6b7280">' + esc(r.noWa) + '</span></td>' +
+            '<td>' + esc(r.mode) + '</td>' +
+            '<td>' + badgeStatus(r.status) + '</td>' +
+            '<td style="font-size:12px">' + esc(r.responApi || r.pesanRingkas) + '</td></tr>';
+        }).join('');
+
+        const totalSisaWa = d.daftar.reduce(function (acc, x) { return acc + x.sisa; }, 0);
+        const siapWaCount = d.daftar.filter(function (x) { return x.waUrl && x.setujuWhatsApp; }).length;
+        const kpiWa = '<div class="grid-3">' +
+          '<div class="kpi-card kpi-red clickable" onclick="bukaIuranDenganFilter(\'Menunggak\')"><div class="kpi-head"><span>Tagihan belum lunas</span><span class="kpi-pill">' + d.daftar.length + '</span></div><div class="kpi-body"><div class="kpi-meta">Total sisa tagihan</div><div class="kpi-value">' + rupiah(totalSisaWa) + '</div></div></div>' +
+          '<div class="kpi-card kpi-green clickable" onclick="window.scrollTo({top:320,behavior:\'smooth\'})"><div class="kpi-head"><span>Siap dikirim pengingat</span></div><div class="kpi-body"><div class="kpi-meta">Nomor WA tersedia &amp; setuju</div><div class="kpi-value">' + siapWaCount + ' Warga</div></div></div>' +
+          '<div class="kpi-card kpi-blue clickable" onclick="window.scrollTo({top:document.body.scrollHeight,behavior:\'smooth\'})"><div class="kpi-head"><span>Riwayat pengingat</span></div><div class="kpi-body"><div class="kpi-meta">Cloud API: ' + (st.siap ? 'Aktif' : 'Manual') + '</div><div class="kpi-value">' + d.riwayat.length + ' Catatan</div></div></div>' +
+          '</div>';
+
+        const mobileWaDaftar = d.daftar.map(function (item) {
+          return '<div class="m-card">' +
+            '<div class="m-card-top">' +
+            '<div><div class="m-card-title">' + esc(item.noRumah) + ' — ' + esc(item.kepalaKeluarga) + '</div>' +
+            '<div class="m-card-sub">' + esc(item.namaIuran) + ' (' + esc(item.periode) + ') &bull; WA: ' + esc(item.noWa || '-') + '</div></div>' +
+            badgeStatus(item.statusTagihan) +
+            '</div>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0;">' +
+            '<strong style="font-size:16px;color:#b91c1c">' + rupiah(item.sisa) + '</strong>' +
+            '<span class="m-card-sub">' + (item.setujuWhatsApp ? 'Setuju WA' : 'Belum Setuju WA') + '</span>' +
+            '</div>' +
+            '<div class="m-card-sub">Terakhir: ' + esc(item.statusTerakhir) + '</div>' +
+            '<div class="m-card-actions">' +
+            (item.waUrl ? '<button class="btn btn-primary btn-sm" onclick="kirimPengingatManual(\'' + esc(item.idTagihan) + '\')">Kirim Pengingat</button>' : '<span class="badge badge-gray">No WA Kosong</span>') +
+            '</div></div>';
+        }).join('');
+
+        const mobileWaRiwayat = d.riwayat.map(function (r) {
+          return '<div class="m-card">' +
+            '<div class="m-card-top">' +
+            '<div><div class="m-card-title">' + esc(r.namaPenerima) + '</div>' +
+            '<div class="m-card-sub">' + esc(String(r.dibuatPada || '').substring(0, 16).replace('T', ' ')) + ' &bull; ' + esc(r.mode) + '</div></div>' +
+            badgeStatus(r.status) +
+            '</div>' +
+            '<div class="m-card-sub">' + esc(r.responApi || r.pesanRingkas) + '</div></div>';
+        }).join('');
+
+        document.getElementById('main-content').innerHTML = kpiWa + infoCloud +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Daftar Tagihan Belum Lunas (Mode Manual)</h3></div>' +
+          '<div class="notice">Mode manual membuka aplikasi WhatsApp dengan pesan yang sudah terisi. Pengurus tetap menekan tombol <strong>Kirim</strong> di WhatsApp, dan sistem hanya mencatat status <em>Tautan Dibuka</em>.</div>' +
+          '<div class="table-wrap desktop-only"><table><thead><tr><th>Warga</th><th>Tagihan</th><th>Status</th><th>Persetujuan WA</th><th>Pengingat Terakhir</th><th>Aksi</th></tr></thead><tbody>' +
+          (rowsDaftar || '<tr><td colspan="6" style="text-align:center;color:#6b7280">Tidak ada tagihan belum lunas.</td></tr>') + '</tbody></table></div>' +
+          '<div class="m-list mobile-only">' + (mobileWaDaftar || '<div style="text-align:center;color:#6b7280;padding:16px 0">Tidak ada tagihan belum lunas.</div>') + '</div></div>' +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Riwayat Pengingat WhatsApp</h3></div>' +
+          '<div class="table-wrap desktop-only"><table><thead><tr><th>Waktu</th><th>Penerima</th><th>Mode</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>' +
+          (rowsRiwayat || '<tr><td colspan="5" style="text-align:center;color:#6b7280">Belum ada riwayat pengingat.</td></tr>') + '</tbody></table></div>' +
+          '<div class="m-list mobile-only">' + (mobileWaRiwayat || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada riwayat pengingat.</div>') + '</div></div>';
+      }).catch(function (err) { toast(err.message, 'error'); });
+    }
+
+    window.kirimPengingatManual = function (idTagihan) {
+      // Buka tab sinkron agar tidak diblokir popup blocker (sama seperti konfirmasi pembayaran di Iuran)
+      let waWindow = null;
+      try {
+        waWindow = window.open('about:blank', '_blank');
+      } catch (e) { }
+
+      api('wa.catatManual', { idTagihan: idTagihan }).then(function (res) {
+        if (res.waUrl) {
+          if (waWindow && !waWindow.closed) {
+            waWindow.location.href = res.waUrl;
+          } else {
+            window.open(res.waUrl, '_blank', 'noopener');
+          }
+        } else if (waWindow && !waWindow.closed) {
+          waWindow.close();
+        }
+        toast('Tautan WhatsApp dibuka (status dicatat: Tautan Dibuka).');
+        muatWhatsApp();
+        const htmlInfo =
+          '<div class="notice notice-green">WhatsApp diarahkan ke <strong>' + esc(res.log.namaPenerima) + '</strong> (' + esc(res.log.noWa) + '). Status dicatat: <em>Tautan Dibuka</em>.</div>' +
+          '<p style="font-size:13px;color:#374151;margin:0 0 12px;">Silakan tekan tombol <strong>Kirim</strong> di aplikasi WhatsApp Anda. Jika belum terbuka otomatis, klik tombol di bawah:</p>' +
+          '<div style="display:grid;gap:8px;">' +
+          '<a href="' + esc(res.waUrl) + '" target="_blank" rel="noopener" class="btn btn-primary btn-block">Buka WhatsApp Sekarang</a>' +
+          '<button type="button" class="btn btn-secondary btn-block" onclick="tutupModal()">Tutup</button>' +
+          '</div>';
+        bukaModal('Pengingat WhatsApp', htmlInfo);
+      }).catch(function (err) {
+        if (waWindow && !waWindow.closed) waWindow.close();
+        toast(err.message, 'error');
+      });
+    };
+
+    let antreanWa = [];
+    let idxAntreanWa = 0;
+
+    window.kirimPengingatKeSemua = function () {
+      const d = STATE.cache.wa;
+      if (!d) return;
+
+      // Jika WhatsApp Business Cloud API aktif & siap, kirim langsung ke semua melalui API
+      if (d.statusCloudApi && d.statusCloudApi.siap) {
+        if (!confirm('WhatsApp Cloud API aktif. Kirim pengingat otomatis ke semua warga yang menunggak dan menyetujui WA sekarang?')) return;
+        jalankanWaOtomatisManual();
+        return;
+      }
+
+      // Mode Manual: antrean kirim cepat ke semua nomor WA terdaftar (membuka warga ke-1 langsung)
+      antreanWa = d.daftar.filter(function (x) { return Boolean(x.waUrl); });
+      if (antreanWa.length === 0) {
+        toast('Tidak ada warga belum lunas yang memiliki nomor WhatsApp terdaftar.', 'error');
+        return;
+      }
+      idxAntreanWa = 0;
+      prosesItemAntreanWa(0);
+    };
+
+    window.prosesItemAntreanWa = function (index) {
+      if (index >= antreanWa.length) {
+        bukaModal('Pengingat Selesai',
+          '<div class="notice notice-green">Seluruh ' + antreanWa.length + ' tautan pengingat WhatsApp sudah diproses.</div>' +
+          '<button type="button" class="btn btn-primary btn-block" onclick="tutupModal();muatWhatsApp()">Selesai</button>');
+        return;
+      }
+      idxAntreanWa = index;
+      const item = antreanWa[index];
+
+      // Buka WhatsApp langsung secara sinkron dari klik pengguna
+      let waWin = null;
+      try {
+        waWin = window.open(item.waUrl, '_blank', 'noopener');
+      } catch (e) { }
+
+      // Catat log Tautan Dibuka di background
+      api('wa.catatManual', { idTagihan: item.idTagihan }).catch(function () { });
+
+      const sisaBerikut = antreanWa[index + 1];
+      const teksRekapGrup = '*Pengingat Iuran Belum Lunas*\n' + antreanWa.map(function (x, i) {
+        return (i + 1) + '. ' + x.kepalaKeluarga + ' (' + x.noRumah + ', WA: ' + x.noWa + ') — ' + x.namaIuran + ' ' + x.periode + ': ' + rupiah(x.sisa);
+      }).join('\n') + '\n\nPembayaran dapat dilakukan melalui QRIS di portal RT. Terima kasih.';
+      const urlGrupWa = 'https://wa.me/?text=' + encodeURIComponent(teksRekapGrup);
+
+      const html =
+        '<div class="notice notice-green">Memproses <strong>' + (index + 1) + ' dari ' + antreanWa.length + '</strong> nomor WhatsApp terdaftar.</div>' +
+        '<div style="padding:10px 12px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:12px;">' +
+        '<div style="font-weight:700;">' + esc(item.noRumah) + ' — ' + esc(item.kepalaKeluarga) + '</div>' +
+        '<div style="font-size:12.5px;color:#4b5563;">WA: ' + esc(item.noWa) + ' &bull; ' + esc(item.namaIuran) + ' (' + esc(item.periode) + ') &bull; <strong>' + rupiah(item.sisa) + '</strong></div>' +
+        '</div>' +
+        '<div style="display:grid;gap:8px;">' +
+        '<a href="' + esc(item.waUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Buka Ulang WA ' + esc(item.kepalaKeluarga) + '</a>' +
+        (sisaBerikut
+          ? '<button type="button" class="btn btn-primary btn-block" onclick="prosesItemAntreanWa(' + (index + 1) + ')">Lanjut Kirim ke Berikutnya (' + (index + 2) + '/' + antreanWa.length + ': ' + esc(sisaBerikut.kepalaKeluarga) + ')</button>'
+          : '<button type="button" class="btn btn-primary btn-block" onclick="tutupModal();muatWhatsApp()">Selesai (' + antreanWa.length + '/' + antreanWa.length + ')</button>') +
+        '<a href="' + esc(urlGrupWa) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Bagikan Rekap Semua ke Grup WA</a>' +
+        '</div>';
+      bukaModal('Kirim Pengingat ke Semua (' + (index + 1) + '/' + antreanWa.length + ')', html);
+    };
+
+    window.bukaModalKredensialWa = function () {
+      const html = '<form onsubmit="submitKredensialWa(event)">' +
+        '<div class="notice">Token disimpan di <strong>Script Properties</strong> Google Apps Script, bukan di Google Sheets.</div>' +
+        '<div class="form-group"><label>Access Token WhatsApp Cloud API (Meta)</label><input type="password" id="wa-token" placeholder="EAA..."></div>' +
+        '<div class="form-group"><label>Phone Number ID</label><input type="text" id="wa-phone-id" placeholder="Contoh: 123456789012345"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Simpan Kredensial Aman</button></form>';
+      bukaModal('Konfigurasi WhatsApp Cloud API', html);
+    };
+
+    window.submitKredensialWa = function (e) {
+      e.preventDefault();
+      api('wa.simpanKredensial', {
+        token: document.getElementById('wa-token').value,
+        phoneNumberId: document.getElementById('wa-phone-id').value
+      }).then(function () {
+        tutupModal();
+        toast('Kredensial WhatsApp Cloud API disimpan di Script Properties.');
+        muatWhatsApp();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.jalankanWaOtomatisManual = function () {
+      api('wa.jalankanOtomatis', {}).then(function (res) {
+        toast(res.dijalankan ? ('Selesai: ' + res.terkirim + ' diterima API, ' + res.gagal + ' gagal, ' + res.dilewati + ' dilewati.') : res.alasan);
+        muatWhatsApp();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    // ============================================================
+    // MODUL 5 — KAS RT/RW
+    // ============================================================
+    let kasFilter = { mode: 'bulanan', periode: periodeIni(), tahun: String(new Date().getFullYear()) };
+    function muatKas() {
+      document.getElementById('page-title').textContent = 'Kas RT/RW';
+      document.getElementById('page-subtitle').textContent = 'Pembukuan pemasukan, pengeluaran, saldo awal/akhir, dan laporan transparan';
+
+      api('kas.laporan', kasFilter).then(function (d) {
+        STATE.cache.kas = d;
+        let actions = '<button class="btn btn-secondary btn-sm" onclick="eksporKasExcel()">Ekspor Excel / Sheets</button>' +
+          '<button class="btn btn-secondary btn-sm" onclick="eksporKasPdf()">Cetak / PDF</button>';
+        if (d.bolehCatat) {
+          actions = '<button class="btn btn-primary btn-sm" onclick="bukaFormKas()">+ Catat Transaksi</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="bukaModalKasUangLama()">Kas Uang Lama</button>' + actions;
+        }
+        document.getElementById('topbar-actions').innerHTML = actions;
+
+        const filterHtml = '<div class="toolbar"><div class="toolbar-filters">' +
+          '<select id="kas-mode" onchange="ubahModeKas()">' +
+          '<option value="bulanan"' + (kasFilter.mode === 'bulanan' ? ' selected' : '') + '>Rekap Bulanan</option>' +
+          '<option value="tahunan"' + (kasFilter.mode === 'tahunan' ? ' selected' : '') + '>Rekap Tahunan</option>' +
+          '<option value="semua"' + (kasFilter.mode === 'semua' ? ' selected' : '') + '>Semua Periode</option>' +
+          '</select>' +
+          (kasFilter.mode === 'bulanan' ? renderSelectPeriode('kas-periode', kasFilter.periode, false) : '') +
+          (kasFilter.mode === 'tahunan' ? '<input type="number" id="kas-tahun" style="width:100px" value="' + esc(kasFilter.tahun) + '">' : '') +
+          '<button class="btn btn-secondary btn-sm" onclick="terapkanFilterKas()">Tampilkan</button>' +
+          '</div></div>';
+
+        const bolehSetorRw = !adalahModePublik() && STATE.user.peran !== 'Warga';
+        const klikRwKas = bolehSetorRw ? ' clickable" onclick="bukaHalaman(\'setorrw\')"' : '"';
+
+        const summary = '<div class="kpi-row-single">' +
+          '<div class="kpi-card kpi-blue clickable" onclick="' + (d.bolehCatat ? 'bukaModalKasUangLama()' : 'pilihFilterKasCepat(\'\')') + '"><div class="kpi-head"><span>Kas uang lama</span></div><div class="kpi-body"><div class="kpi-meta">Saldo bawaan</div><div class="kpi-value">' + rupiah(d.kasUangLama || 0) + '</div></div></div>' +
+          '<div class="kpi-card kpi-green clickable" onclick="pilihFilterKasCepat(\'Pemasukan\')"><div class="kpi-head"><span>Total pemasukan</span></div><div class="kpi-body"><div class="kpi-meta">Periode ' + esc(d.periode) + '</div><div class="kpi-value">' + rupiah(d.totalPemasukan) + '</div></div></div>' +
+          '<div class="kpi-card kpi-red clickable" onclick="pilihFilterKasCepat(\'Pengeluaran\')"><div class="kpi-head"><span>Total pengeluaran</span></div><div class="kpi-body"><div class="kpi-meta">Periode ' + esc(d.periode) + '</div><div class="kpi-value">' + rupiah(d.totalPengeluaran) + '</div></div></div>' +
+          '<div class="kpi-card kpi-amber' + klikRwKas + '><div class="kpi-head"><span>Setor ke RW</span><span class="kpi-pill">' + (d.jumlahRumahLunas || 0) + '</span></div><div class="kpi-body"><div class="kpi-meta">Setor RW</div><div class="kpi-value">' + rupiah(d.setorRw || 0) + '</div></div></div>' +
+          '<div class="kpi-card kpi-red' + klikRwKas + '><div class="kpi-head"><span>Honor penagih</span><span class="kpi-pill">' + (d.jumlahRumahLunas || 0) + '</span></div><div class="kpi-body"><div class="kpi-meta">Honor penagih</div><div class="kpi-value">' + rupiah(d.honorPenagih || 0) + '</div></div></div>' +
+          '<div class="kpi-card kpi-blue clickable" onclick="pilihFilterKasCepat(\'\')"><div class="kpi-head"><span>Total saldo kas</span></div><div class="kpi-body"><div class="kpi-meta">Saldo bersih</div><div class="kpi-value">' + rupiah(d.saldoKasBersih !== undefined ? d.saldoKasBersih : d.saldoAkhir) + '</div></div></div>' +
+          '</div>';
+
+        const rincianMasuk = (d.rekapKategori || []).filter(function (k) { return k.jenis === 'Pemasukan'; });
+        const rincianKeluar = (d.rekapKategori || []).filter(function (k) { return k.jenis === 'Pengeluaran'; });
+
+        const listMasukHtml = rincianMasuk.length
+          ? rincianMasuk.map(function (k) {
+            return '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
+              '<span><strong>' + esc(k.kategori) + '</strong> <span style="color:#6b7280;font-size:12px;">(' + k.jumlahTransaksi + ' transaksi)</span></span>' +
+              '<strong style="color:#14532d;">+' + rupiah(k.total) + '</strong></div>';
+          }).join('')
+          : '<div style="color:#6b7280;font-size:13px;padding:6px 0;">Belum ada pemasukan pada periode ini.</div>';
+
+        const listKeluarItems = rincianKeluar.map(function (k) {
+          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
+            '<span><strong>' + esc(k.kategori) + '</strong> <span style="color:#6b7280;font-size:12px;">(' + k.jumlahTransaksi + ' transaksi)</span></span>' +
+            '<strong style="color:#b91c1c;">-' + rupiah(k.total) + '</strong></div>';
+        }).join('') +
+          '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
+          '<span><strong>Setor ke RW</strong> <span style="color:#6b7280;font-size:12px;">(' + rupiah(d.tarifSetorRw || 18500) + ' &times; ' + (d.jumlahRumahLunas || 0) + ' rumah)</span></span>' +
+          '<strong style="color:#b91c1c;">-' + rupiah(d.setorRw || 0) + '</strong></div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
+          '<span><strong>Honor Penagih</strong> <span style="color:#6b7280;font-size:12px;">(' + rupiah(d.tarifHonorPenagih || 1500) + ' &times; ' + (d.jumlahRumahLunas || 0) + ' rumah)</span></span>' +
+          '<strong style="color:#b91c1c;">-' + rupiah(d.honorPenagih || 0) + '</strong></div>';
+
+        const totalKeluarDanPotongan = (d.totalPengeluaran || 0) + (d.setorRw || 0) + (d.honorPenagih || 0);
+        const rincianCard = '<div class="grid-2">' +
+          '<div class="card" style="margin-bottom:0;"><div class="card-header"><h3 class="card-title">Rincian Pemasukan</h3><strong style="color:#14532d;font-size:14px;">' + rupiah(d.totalPemasukan) + '</strong></div>' + listMasukHtml + '</div>' +
+          '<div class="card" style="margin-bottom:0;"><div class="card-header"><h3 class="card-title">Rincian Pengeluaran, Setor RW &amp; Honor</h3><strong style="color:#b91c1c;font-size:14px;">-' + rupiah(totalKeluarDanPotongan) + '</strong></div>' + listKeluarItems + '</div>' +
+          '</div>';
+
+        const rows = d.transaksi.map(function (t) {
+          return '<tr>' +
+            '<td>' + esc(t.tanggal) + '</td>' +
+            '<td>' + (t.jenis === 'Pemasukan' ? '<span class="badge badge-green">Pemasukan</span>' : '<span class="badge badge-red">Pengeluaran</span>') + '</td>' +
+            '<td>' + esc(t.kategori) + '</td>' +
+            '<td>' + esc(t.keterangan) + '</td>' +
+            '<td style="font-weight:600;white-space:nowrap">' + rupiah(t.nominal) + '</td>' +
+            '<td>' + (t.buktiUrl ? '<a href="' + esc(t.buktiUrl) + '" target="_blank" class="btn btn-secondary btn-sm">Bukti</a>' : '-') + '</td></tr>';
+        }).join('');
+
+        const mobileKasCards = d.transaksi.map(function (t) {
+          return '<div class="m-card">' +
+            '<div class="m-card-top">' +
+            '<div><div class="m-card-title">' + esc(t.kategori) + '</div>' +
+            '<div class="m-card-sub">' + esc(t.tanggal) + '</div></div>' +
+            (t.jenis === 'Pemasukan' ? '<span class="badge badge-green">Pemasukan</span>' : '<span class="badge badge-red">Pengeluaran</span>') +
+            '</div>' +
+            '<div style="font-size:13px;color:#374151;margin:4px 0;">' + esc(t.keterangan) + '</div>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">' +
+            '<strong style="font-size:15px;color:' + (t.jenis === 'Pemasukan' ? '#14532d' : '#b91c1c') + '">' + rupiah(t.nominal) + '</strong>' +
+            (t.buktiUrl ? '<a href="' + esc(t.buktiUrl) + '" target="_blank" class="btn btn-secondary btn-sm">Bukti</a>' : '') +
+            '</div></div>';
+        }).join('');
+
+        document.getElementById('main-content').innerHTML = summary + rincianCard +
+          '<div class="card">' + filterHtml +
+          '<div class="table-wrap desktop-only"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Bukti</th></tr></thead><tbody>' +
+          (rows || '<tr><td colspan="6" style="text-align:center;color:#6b7280">Belum ada transaksi pada periode ini.</td></tr>') + '</tbody></table></div>' +
+          '<div class="m-list mobile-only">' + (mobileKasCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada transaksi pada periode ini.</div>') + '</div></div>';
+      }).catch(function (err) { toast(err.message, 'error'); });
+    }
+
+    window.ubahModeKas = function () {
+      kasFilter.mode = document.getElementById('kas-mode').value;
+      muatKas();
+    };
+    window.terapkanFilterKas = function () {
+      if (document.getElementById('kas-periode')) kasFilter.periode = document.getElementById('kas-periode').value;
+      if (document.getElementById('kas-tahun')) kasFilter.tahun = document.getElementById('kas-tahun').value;
+      kasFilter.jenis = '';
+      muatKas();
+    };
+    window.pilihFilterKasCepat = function (jenis) {
+      kasFilter.jenis = jenis || '';
+      muatKas();
+    };
+
+    window.bukaModalKasUangLama = function () {
+      const saatIni = (STATE.cache.kas && STATE.cache.kas.kasUangLama) || 0;
+      const html = '<div class="notice">Masukkan jumlah kas / uang saldo sebelumnya sebelum pencatatan aplikasi. Total saldo kas akan otomatis dihitung dari <strong>Kas Uang Lama + Pemasukan - Pengeluaran</strong>.</div>' +
+        '<form onsubmit="submitKasUangLama(event)">' +
+        '<div class="form-group"><label>Nominal Kas Uang Lama (Rp) *</label><input type="number" id="kas-lama-nom" required min="0" value="' + esc(saatIni) + '"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Simpan Kas Uang Lama</button></form>';
+      bukaModal('Atur Kas Uang Lama', html);
+    };
+
+    window.submitKasUangLama = function (e) {
+      e.preventDefault();
+      api('kas.simpanUangLama', { nominal: document.getElementById('kas-lama-nom').value }).then(function (res) {
+        tutupModal();
+        toast('Kas uang lama diperbarui menjadi ' + rupiah(res.kasUangLama));
+        muatKas();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.bukaFormKas = function () {
+      const html = '<form onsubmit="submitKas(event)">' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Jenis Transaksi</label><select id="fkas-jenis"><option value="Pemasukan">Pemasukan</option><option value="Pengeluaran">Pengeluaran</option></select></div>' +
+        '<div class="form-group"><label>Tanggal</label><input type="date" id="fkas-tgl" required value="' + new Date().toISOString().substring(0, 10) + '"></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Sumber / Kategori *</label><input type="text" id="fkas-kat" list="daftar-kat-kas" required placeholder="Mis. Iuran, Donasi, Operasional, Perbaikan"><datalist id="daftar-kat-kas">' +
+        '<option value="Iuran"><option value="Donasi / Sumbangan"><option value="Usaha / Sewa Aset"><option value="Keamanan"><option value="Kebersihan"><option value="Operasional"><option value="Perbaikan Fasilitas"><option value="Kegiatan Warga"><option value="Sosial"><option value="Lainnya">' +
+        '</datalist></div>' +
+        '<div class="form-group"><label>Nominal (Rp) *</label><input type="number" id="fkas-nom" required min="1"></div>' +
+        '</div>' +
+        '<div class="form-group"><label>Keterangan Rinci (Dari mana / Untuk apa) *</label><textarea id="fkas-ket" required placeholder="Contoh: Pemasukan dari sumbangan warga Blok E1 / Pengeluaran untuk pembelian lampu jalan"></textarea></div>' +
+        '<div class="form-group"><label>Bukti Transaksi (Opsional, maks 3 MB)</label><input type="file" id="fkas-file" accept="image/*"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block" id="btn-submit-kas">Simpan Transaksi</button></form>';
+      bukaModal('Catat Transaksi Kas', html);
+    };
+
+    window.submitKas = function (e) {
+      e.preventDefault();
+      const btn = document.getElementById('btn-submit-kas');
+      btn.disabled = true;
+      bacaFileBase64(document.getElementById('fkas-file')).then(function (f) {
+        return api('kas.tambah', {
+          jenis: document.getElementById('fkas-jenis').value,
+          tanggal: document.getElementById('fkas-tgl').value,
+          kategori: document.getElementById('fkas-kat').value,
+          nominal: document.getElementById('fkas-nom').value,
+          keterangan: document.getElementById('fkas-ket').value,
+          buktiBase64: f ? f.base64 : '',
+          buktiMimeType: f ? f.mimeType : ''
+        });
+      }).then(function () {
+        tutupModal();
+        toast('Transaksi kas berhasil dicatat.');
+        muatKas();
+      }).catch(function (err) {
+        btn.disabled = false;
+        toast(err.message, 'error');
+      });
+    };
+
+    window.bukaModalEksporKas = function (format) {
+      const periodeAktif = (document.getElementById('kas-periode') && document.getElementById('kas-periode').value) || kasFilter.periode || periodeIni();
+      const tahunAktif = (document.getElementById('kas-tahun') && document.getElementById('kas-tahun').value) || kasFilter.tahun || String(new Date().getFullYear());
+      const modeAktif = (document.getElementById('kas-mode') && document.getElementById('kas-mode').value) || kasFilter.mode || 'bulanan';
+      const judul = format === 'pdf' ? 'Cetak / Unduh Laporan Kas (PDF)' : 'Ekspor Laporan Kas (Excel / Sheets)';
+      const tombol = format === 'pdf' ? 'Buat & Buka PDF' : 'Ekspor Excel / Sheets';
+
+      const html = '<form onsubmit="jalankanEksporKas(event, \'' + esc(format) + '\')">' +
+        '<div class="form-group"><label>Jenis Periode</label>' +
+        '<select id="ekspor-kas-mode" onchange="toggleInputPeriodeEksporKas()">' +
+        '<option value="bulanan"' + (modeAktif === 'bulanan' ? ' selected' : '') + '>Per Bulan</option>' +
+        '<option value="tahunan"' + (modeAktif === 'tahunan' ? ' selected' : '') + '>Per Tahun</option>' +
+        '<option value="semua"' + (modeAktif === 'semua' ? ' selected' : '') + '>Semua Periode</option>' +
+        '</select></div>' +
+        '<div class="form-group" id="wrap-ekspor-bulan"' + (modeAktif === 'bulanan' ? '' : ' style="display:none"') + '>' +
+        '<label>Pilih Bulan</label>' + renderSelectPeriode('ekspor-kas-periode', periodeAktif, false) + '</div>' +
+        '<div class="form-group" id="wrap-ekspor-tahun"' + (modeAktif === 'tahunan' ? '' : ' style="display:none"') + '>' +
+        '<label>Pilih Tahun</label><input type="number" id="ekspor-kas-tahun" value="' + esc(tahunAktif) + '"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block" id="btn-ekspor-kas-go">' + tombol + '</button>' +
+        '</form>';
+      bukaModal(judul, html);
+    };
+
+    window.toggleInputPeriodeEksporKas = function () {
+      const m = document.getElementById('ekspor-kas-mode').value;
+      document.getElementById('wrap-ekspor-bulan').style.display = m === 'bulanan' ? '' : 'none';
+      document.getElementById('wrap-ekspor-tahun').style.display = m === 'tahunan' ? '' : 'none';
+    };
+
+    window.jalankanEksporKas = function (e, format) {
+      e.preventDefault();
+      const mode = document.getElementById('ekspor-kas-mode').value;
+      const filterEkspor = {
+        mode: mode,
+        periode: document.getElementById('ekspor-kas-periode') ? document.getElementById('ekspor-kas-periode').value : periodeIni(),
+        tahun: document.getElementById('ekspor-kas-tahun') ? document.getElementById('ekspor-kas-tahun').value : String(new Date().getFullYear())
+      };
+      const btn = document.getElementById('btn-ekspor-kas-go');
+      btn.disabled = true;
+      btn.textContent = 'Menyiapkan...';
+
+      if (format === 'pdf') {
+        api('kas.eksporPdf', filterEkspor).then(function (res) {
+          function unduhPdfLokal() {
+            if (!res.pdfBase64) return false;
+            const bin = atob(res.pdfBase64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const blob = new Blob([bytes], { type: 'application/pdf' });
+            const blobUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = res.namaFile || 'Laporan-Kas.pdf';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 5000);
+            return true;
+          }
+
+          const htmlModal = '<div class="notice notice-green">PDF laporan kas berhasil dibuat: <strong>' + esc(res.namaFile || 'Laporan-Kas.pdf') + '</strong></div>' +
+            '<div style="display:grid;gap:8px;">' +
+            (res.pdfBase64 ? '<button type="button" class="btn btn-primary btn-block" id="btn-dl-pdf-now">Unduh File PDF (.pdf)</button>' : '') +
+            (res.htmlCetak ? '<button type="button" class="btn btn-secondary btn-block" id="btn-print-pdf-now">Cetak Langsung</button>' : '') +
+            (res.url ? '<a href="' + esc(res.url) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Buka Salinan di Google Drive</a>' : '') +
+            '</div>';
+          bukaModal('Unduh Laporan Kas (PDF)', htmlModal);
+
+          if (document.getElementById('btn-dl-pdf-now')) {
+            document.getElementById('btn-dl-pdf-now').addEventListener('click', function () {
+              unduhPdfLokal();
+              toast('File PDF sedang diunduh.');
+            });
+            // Langsung picu unduhan otomatis pertama kali
+            unduhPdfLokal();
+          }
+          if (document.getElementById('btn-print-pdf-now')) {
+            document.getElementById('btn-print-pdf-now').addEventListener('click', function () {
+              const w = window.open('', '_blank');
+              if (w) {
+                w.document.write(res.htmlCetak);
+                w.document.close();
+                w.print();
+              }
+            });
+          }
+        }).catch(function (err) {
+          btn.disabled = false;
+          btn.textContent = 'Buat & Buka PDF';
+          toast(err.message, 'error');
+        });
+      } else {
+        api('kas.eksporExcel', filterEkspor).then(function (res) {
+          tampilkanHasilEksporExcel(res, 'Laporan Kas');
+        }).catch(function (err) {
+          btn.disabled = false;
+          btn.textContent = 'Ekspor Excel / Sheets';
+          toast(err.message, 'error');
+        });
+      }
+    };
+
+    window.eksporKasExcel = function () { bukaModalEksporKas('excel'); };
+    window.eksporKasPdf = function () { bukaModalEksporKas('pdf'); };
+
+    // ============================================================
+    // MENU SETOR KE RW & HONOR PENAGIH KEAMANAN
+    // ============================================================
+    function muatSetorRw() {
+      document.getElementById('page-title').textContent = 'Setor RW & Honor Penagih';
+      document.getElementById('page-subtitle').textContent = 'Perhitungan Setor ke RW, Honor Penagih Keamanan, Saldo Lama, dan Saldo Kas';
+
+      api('setorrw.rekap', {}).then(function (d) {
+        STATE.cache.setorrw = d;
+        document.getElementById('topbar-actions').innerHTML = d.bolehEdit
+          ? '<button class="btn btn-primary btn-sm" onclick="bukaModalTarifSetorRw()">Atur Tarif &amp; Saldo Lama</button>'
+          : '';
+
+        const kpi = '<div class="grid-4">' +
+          '<div class="kpi-card kpi-blue"><div class="kpi-head"><span>Saldo kas akhir</span></div><div class="kpi-body"><div class="kpi-meta">(Iuran + Saldo Lama) &minus; (RW + Honor)</div><div class="kpi-value">' + rupiah(d.saldoKas) + '</div></div></div>' +
+          '<div class="kpi-card kpi-green"><div class="kpi-head"><span>Iuran keamanan + Saldo lama</span></div><div class="kpi-body"><div class="kpi-meta">Iuran ' + rupiah(d.iuranKeamanan) + '<br>Saldo lama ' + rupiah(d.saldoLama) + '</div><div class="kpi-value">' + rupiah(d.iuranKeamanan + d.saldoLama) + '</div></div></div>' +
+          '<div class="kpi-card kpi-amber"><div class="kpi-head"><span>Setor ke RW</span><span class="kpi-pill">' + d.jumlahRumahLunas + '</span></div><div class="kpi-body"><div class="kpi-meta">' + rupiah(d.tarifSetorRw) + '/rumah &bull; Estimasi penuh ' + rupiah(d.estimasiPenuhSetorRw) + '</div><div class="kpi-value">' + rupiah(d.setorRw) + '</div></div></div>' +
+          '<div class="kpi-card kpi-red"><div class="kpi-head"><span>Honor penagih keamanan</span><span class="kpi-pill">' + d.jumlahRumahLunas + '</span></div><div class="kpi-body"><div class="kpi-meta">' + rupiah(d.tarifHonorPenagih) + '/rumah &bull; Estimasi penuh ' + rupiah(d.estimasiPenuhHonor) + '</div><div class="kpi-value">' + rupiah(d.honorPenagih) + '</div></div></div>' +
+          '</div>';
+
+        const rumusBox = '<div class="notice notice-green">' +
+          '<strong>Rumus Saldo Kas:</strong> (' + rupiah(d.iuranKeamanan) + ' Iuran Keamanan + ' + rupiah(d.saldoLama) + ' Saldo Lama) &minus; (' +
+          rupiah(d.setorRw) + ' Setor RW + ' + rupiah(d.honorPenagih) + ' Honor Penagih) = <strong>' + rupiah(d.saldoKas) + '</strong>' +
+          '</div>';
+
+        const rows = d.bulanan.map(function (b) {
+          return '<tr>' +
+            '<td><strong>' + esc(formatNamaBulan(b.periode)) + '</strong></td>' +
+            '<td>' + b.rumahLunas + ' / ' + b.jumlahTagihan + ' rumah</td>' +
+            '<td>' + rupiah(b.iuranKeamanan) + '</td>' +
+            '<td>' + rupiah(b.setorRw) + '</td>' +
+            '<td>' + rupiah(b.honorPenagih) + '</td>' +
+            '<td><strong>' + rupiah(b.sisaBersih) + '</strong></td>' +
+            '</tr>';
+        }).join('');
+
+        const mobileCards = d.bulanan.map(function (b) {
+          return '<div class="m-card">' +
+            '<div class="m-card-top"><div class="m-card-title">' + esc(formatNamaBulan(b.periode)) + '</div><span class="badge badge-green">' + b.rumahLunas + ' rumah lunas</span></div>' +
+            '<div class="m-card-grid">' +
+            '<div><div class="m-kv-lbl">Iuran Masuk</div><div class="m-kv-val">' + rupiah(b.iuranKeamanan) + '</div></div>' +
+            '<div><div class="m-kv-lbl">Setor RW</div><div class="m-kv-val">' + rupiah(b.setorRw) + '</div></div>' +
+            '<div><div class="m-kv-lbl">Honor</div><div class="m-kv-val">' + rupiah(b.honorPenagih) + '</div></div>' +
+            '</div>' +
+            '<div style="display:flex;justify-content:space-between;font-size:13px;"><span>Sisa Bersih ke Kas RT</span><strong style="color:#14532d">' + rupiah(b.sisaBersih) + '</strong></div>' +
+            '</div>';
+        }).join('');
+
+        document.getElementById('main-content').innerHTML = kpi + rumusBox +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Rincian Setor ke RW &amp; Honor Penagih per Bulan</h3></div>' +
+          '<div class="table-wrap desktop-only"><table><thead><tr>' +
+          '<th>Periode</th><th>Rumah Lunas</th><th>Iuran Keamanan</th><th>Setor ke RW (' + rupiah(d.tarifSetorRw) + '/rmh)</th><th>Honor Penagih (' + rupiah(d.tarifHonorPenagih) + '/rmh)</th><th>Sisa Bersih Kas RT</th>' +
+          '</tr></thead><tbody>' + (rows || '<tr><td colspan="6" style="text-align:center;color:#6b7280">Belum ada data tagihan iuran keamanan.</td></tr>') + '</tbody></table></div>' +
+          '<div class="m-list mobile-only">' + (mobileCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada data tagihan iuran keamanan.</div>') + '</div></div>';
+      }).catch(function (err) { toast(err.message, 'error'); });
+    }
+
+    window.bukaModalTarifSetorRw = function () {
+      const d = STATE.cache.setorrw || { tarifSetorRw: 18500, tarifHonorPenagih: 1500, saldoLama: 0 };
+      const html = '<form onsubmit="submitTarifSetorRw(event)">' +
+        '<div class="form-group"><label>Tarif Setor ke RW per Rumah (Rp) *</label><input type="number" id="srw-setor" required min="0" value="' + esc(d.tarifSetorRw) + '"></div>' +
+        '<div class="form-group"><label>Tarif Honor Penagih Keamanan per Rumah (Rp) *</label><input type="number" id="srw-honor" required min="0" value="' + esc(d.tarifHonorPenagih) + '"></div>' +
+        '<div class="form-group"><label>Saldo Lama / Kas Sebelumnya (Rp) *</label><input type="number" id="srw-lama" required min="0" value="' + esc(d.saldoLama) + '"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Simpan Pengaturan</button></form>';
+      bukaModal('Atur Tarif Setor RW, Honor & Saldo Lama', html);
+    };
+
+    window.submitTarifSetorRw = function (e) {
+      e.preventDefault();
+      api('setorrw.simpanTarif', {
+        tarifSetorRw: document.getElementById('srw-setor').value,
+        tarifHonorPenagih: document.getElementById('srw-honor').value,
+        saldoLama: document.getElementById('srw-lama').value
+      }).then(function () {
+        tutupModal();
+        toast('Tarif Setor RW, Honor Penagih, dan Saldo Lama berhasil diperbarui.');
+        muatSetorRw();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    // ============================================================
+    // MODUL 6 — SURAT PENGANTAR
+    // ============================================================
+    let suratFilterStatus = '';
+    function muatSurat() {
+      document.getElementById('page-title').textContent = 'Surat Pengantar';
+      document.getElementById('page-subtitle').textContent = 'Pengajuan warga, pemeriksaan sekretaris, persetujuan ketua, nomor otomatis & PDF';
+
+      api('surat.daftar', { status: suratFilterStatus }).then(function (d) {
+        STATE.cache.surat = d;
+        let actions = '<button class="btn btn-primary btn-sm" onclick="bukaFormAjukanSurat()">+ Ajukan Surat</button>';
+        if (d.bolehTambahJenis) {
+          actions += '<button class="btn btn-secondary btn-sm" onclick="tambahJenisSuratPrompt()">+ Jenis Surat</button>';
+        }
+        document.getElementById('topbar-actions').innerHTML = actions;
+
+        const rows = d.surat.map(function (s) {
+          let aksi = '';
+          if (d.bolehPeriksa && s.status === 'Diajukan') {
+            aksi += '<button class="btn btn-secondary btn-sm" onclick="prosesPeriksaSurat(\'' + esc(s.id) + '\',\'Diperiksa\')">Periksa</button> ';
+            aksi += '<button class="btn btn-danger btn-sm" onclick="prosesPeriksaSurat(\'' + esc(s.id) + '\',\'Ditolak\')">Tolak</button> ';
+          }
+          if (d.bolehSetujui && (s.status === 'Diperiksa' || s.status === 'Diajukan')) {
+            aksi += '<button class="btn btn-primary btn-sm" onclick="prosesSetujuiSurat(\'' + esc(s.id) + '\',\'Disetujui\')">Setujui & Terbitkan</button> ';
+          }
+          if (s.pdfUrl) {
+            aksi += '<a href="' + esc(s.pdfUrl) + '" target="_blank" class="btn btn-secondary btn-sm">Unduh PDF</a>';
+          }
+          return '<tr>' +
+            '<td><strong>' + esc(s.nomorSurat || '(Menunggu)') + '</strong><br><span style="font-size:11.5px;color:#6b7280">Kode QR: ' + esc(s.kodeVerifikasi) + '</span></td>' +
+            '<td>' + esc(s.namaPemohon) + '</td>' +
+            '<td>' + esc(s.jenisSurat) + '<br><span style="font-size:11.5px;color:#6b7280">' + esc(s.keperluan) + '</span></td>' +
+            '<td>' + badgeStatus(s.status) + (s.catatanSekretaris ? '<br><span style="font-size:11.5px;color:#6b7280">' + esc(s.catatanSekretaris) + '</span>' : '') + '</td>' +
+            '<td style="white-space:nowrap">' + aksi + '</td></tr>';
+        }).join('');
+
+        const srtDiajukan = d.surat.filter(function (s) { return s.status === 'Diajukan'; }).length;
+        const srtDiperiksa = d.surat.filter(function (s) { return s.status === 'Diperiksa'; }).length;
+        const srtDisetujui = d.surat.filter(function (s) { return s.status === 'Disetujui'; }).length;
+        const srtDitolak = d.surat.filter(function (s) { return s.status === 'Ditolak'; }).length;
+
+        const kpiSurat = '<div class="grid-4">' +
+          '<div class="kpi-card kpi-amber clickable" onclick="filterSuratCepat(\'Diajukan\')"><div class="kpi-head"><span>Diajukan</span>' + (srtDiajukan > 0 ? '<span class="kpi-pill">' + srtDiajukan + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Menunggu Sekretaris</div><div class="kpi-value">' + srtDiajukan + ' Surat</div></div></div>' +
+          '<div class="kpi-card kpi-blue clickable" onclick="filterSuratCepat(\'Diperiksa\')"><div class="kpi-head"><span>Diperiksa</span>' + (srtDiperiksa > 0 ? '<span class="kpi-pill">' + srtDiperiksa + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Menunggu Ketua</div><div class="kpi-value">' + srtDiperiksa + ' Surat</div></div></div>' +
+          '<div class="kpi-card kpi-green clickable" onclick="filterSuratCepat(\'Disetujui\')"><div class="kpi-head"><span>Disetujui</span></div><div class="kpi-body"><div class="kpi-meta">Nomor surat terbit</div><div class="kpi-value">' + srtDisetujui + ' Surat</div></div></div>' +
+          '<div class="kpi-card kpi-red clickable" onclick="filterSuratCepat(\'Ditolak\')"><div class="kpi-head"><span>Ditolak</span></div><div class="kpi-body"><div class="kpi-meta">Perlu perbaikan</div><div class="kpi-value">' + srtDitolak + ' Surat</div></div></div>' +
+          '</div>';
+
+        const mobileSuratCards = d.surat.map(function (s) {
+          let aksi = '';
+          if (d.bolehPeriksa && s.status === 'Diajukan') {
+            aksi += '<button class="btn btn-secondary btn-sm" onclick="prosesPeriksaSurat(\'' + esc(s.id) + '\',\'Diperiksa\')">Periksa</button>' +
+              '<button class="btn btn-danger btn-sm" onclick="prosesPeriksaSurat(\'' + esc(s.id) + '\',\'Ditolak\')">Tolak</button>';
+          }
+          if (d.bolehSetujui && (s.status === 'Diperiksa' || s.status === 'Diajukan')) {
+            aksi += '<button class="btn btn-primary btn-sm" onclick="prosesSetujuiSurat(\'' + esc(s.id) + '\',\'Disetujui\')">Setujui</button>';
+          }
+          if (s.pdfUrl) {
+            aksi += '<a href="' + esc(s.pdfUrl) + '" target="_blank" class="btn btn-secondary btn-sm">Unduh PDF</a>';
+          }
+          return '<div class="m-card">' +
+            '<div class="m-card-top">' +
+            '<div><div class="m-card-title">' + esc(s.jenisSurat) + '</div>' +
+            '<div class="m-card-sub">' + esc(s.namaPemohon) + ' &bull; ' + esc(s.nomorSurat || 'Menunggu nomor') + '</div></div>' +
+            badgeStatus(s.status) +
+            '</div>' +
+            '<div style="font-size:12.5px;color:#374151;margin:4px 0;">Keperluan: ' + esc(s.keperluan) + '</div>' +
+            '<div class="m-card-sub">Kode QR: ' + esc(s.kodeVerifikasi) + (s.catatanSekretaris ? (' &bull; ' + esc(s.catatanSekretaris)) : '') + '</div>' +
+            (aksi ? '<div class="m-card-actions">' + aksi + '</div>' : '') + '</div>';
+        }).join('');
+
+        document.getElementById('main-content').innerHTML = kpiSurat +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Cek Status &amp; Keabsahan Arsip Surat</h3></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<input type="text" id="cek-kode-surat" style="max-width:300px" placeholder="Masukkan kode QR (mis. VRF-RT04-001)">' +
+          '<button type="button" class="btn btn-secondary" onclick="periksaKodeSuratPublik()">Periksa Status</button>' +
+          '</div><div id="hasil-cek-surat" style="margin-top:8px;font-size:12.5px;"></div></div>' +
+          '<div class="card"><div class="notice">Kode QR pada surat digunakan untuk memeriksa nomor dan status pencatatan surat pada arsip RT/RW Digital, bukan tanda tangan elektronik tersertifikasi.</div>' +
+          '<div class="table-wrap desktop-only"><table><thead><tr><th>Nomor / Kode Periksa</th><th>Pemohon</th><th>Jenis & Keperluan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+          (rows || '<tr><td colspan="5" style="text-align:center;color:#6b7280">Belum ada pengajuan surat.</td></tr>') + '</tbody></table></div>' +
+          '<div class="m-list mobile-only">' + (mobileSuratCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada pengajuan surat.</div>') + '</div></div>';
+      }).catch(function (err) { toast(err.message, 'error'); });
+    }
+
+    window.filterSuratCepat = function (status) {
+      suratFilterStatus = (suratFilterStatus === status) ? '' : status;
+      muatSurat();
+    };
+
+    window.bukaFormAjukanSurat = function () {
+      const jenisList = (STATE.cache.surat && STATE.cache.surat.jenisSurat) || [];
+      const opts = jenisList.map(function (j) { return '<option value="' + esc(j) + '">' + esc(j) + '</option>'; }).join('');
+      const html = '<form onsubmit="submitAjukanSurat(event)">' +
+        '<div class="form-group"><label>Jenis Surat *</label><select id="srt-jenis" required>' + opts + '</select></div>' +
+        '<div class="form-group"><label>Nama Pemohon *</label><input type="text" id="srt-pemohon" required placeholder="Nama lengkap pemohon" value="' + esc(adalahModePublik() ? '' : STATE.user.nama) + '"></div>' +
+        '<div class="form-group"><label>Keperluan *</label><input type="text" id="srt-keperluan" required placeholder="Contoh: Pengurusan KTP / Pembukaan rekening"></div>' +
+        '<div class="form-group"><label>Keterangan Tambahan</label><textarea id="srt-ket"></textarea></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Kirim Pengajuan Surat</button></form>';
+      bukaModal('Ajukan Surat Pengantar', html);
+    };
+
+    window.submitAjukanSurat = function (e) {
+      e.preventDefault();
+      api('surat.ajukan', {
+        jenisSurat: document.getElementById('srt-jenis').value,
+        namaPemohon: document.getElementById('srt-pemohon').value,
+        keperluan: document.getElementById('srt-keperluan').value,
+        keteranganTambahan: document.getElementById('srt-ket').value
+      }).then(function () {
+        tutupModal();
+        toast('Pengajuan surat berhasil dikirim.');
+        muatSurat();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.tambahJenisSuratPrompt = function () {
+      const nama = prompt('Masukkan nama jenis surat baru (contoh: Surat Keterangan Tidak Mampu):');
+      if (!nama) return;
+      api('surat.tambahJenis', { namaJenis: nama }).then(function () {
+        toast('Jenis surat baru ditambahkan.');
+        muatSurat();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.prosesPeriksaSurat = function (id, keputusan) {
+      const catatan = prompt('Catatan Sekretaris:', keputusan === 'Diperiksa' ? 'Data lengkap, diteruskan ke Ketua' : 'Data belum lengkap');
+      if (catatan === null) return;
+      api('surat.periksa', { idSurat: id, keputusan: keputusan, catatan: catatan }).then(function () {
+        toast('Status surat diperbarui menjadi ' + keputusan + '.');
+        muatSurat();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.prosesSetujuiSurat = function (id, keputusan) {
+      if (!confirm('Setujui surat ini, buat nomor surat otomatis, dan hasilkan file PDF?')) return;
+      api('surat.setujui', { idSurat: id, keputusan: keputusan }).then(function (res) {
+        toast('Surat disetujui dengan nomor ' + res.nomorSurat);
+        muatSurat();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    // ============================================================
+    // MODUL 7 — PENGUMUMAN & AGENDA
+    // ============================================================
+    function muatInformasi() {
+      document.getElementById('page-title').textContent = 'Pengumuman & Agenda';
+      document.getElementById('page-subtitle').textContent = 'Informasi warga, kerja bakti, rapat, ronda, dan jadwal posyandu';
+
+      api('info.daftar', {}).then(function (d) {
+        STATE.cache.info = d;
+        if (d.bolehKelola) {
+          document.getElementById('topbar-actions').innerHTML =
+            '<button class="btn btn-primary btn-sm" onclick="bukaFormPengumuman()">+ Pengumuman</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="bukaFormAgenda()">+ Agenda</button>';
+        }
+
+        const pgmHtml = d.pengumuman.length ? d.pengumuman.map(function (p) {
+          return '<div style="padding:12px 0;border-bottom:1px solid #e5e7eb;">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;align-items:start;">' +
+            '<div><strong>' + esc(p.judul) + '</strong> ' + (p.pinned ? '<span class="badge badge-green">Sematkan</span>' : '') + '</div>' +
+            '<div style="white-space:nowrap">' +
+            '<a href="' + esc(p.waShareUrl) + '" target="_blank" class="btn btn-secondary btn-sm">Bagikan WA</a> ' +
+            (d.bolehKelola ? '<button class="btn btn-danger btn-sm" onclick="hapusPengumuman(\'' + esc(p.id) + '\')">Hapus</button>' : '') +
+            '</div></div>' +
+            '<p style="margin:6px 0;color:#374151;white-space:pre-line;">' + esc(p.isi) + '</p>' +
+            '<div style="font-size:11.5px;color:#6b7280">Oleh ' + esc(p.dibuatOleh) + ' &bull; ' + esc(String(p.dibuatPada || '').substring(0, 10)) + '</div></div>';
+        }).join('') : '<div style="color:#6b7280">Belum ada pengumuman.</div>';
+
+        const agdHtml = d.agenda.length ? d.agenda.map(function (a) {
+          return '<div style="padding:12px 0;border-bottom:1px solid #e5e7eb;">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;align-items:start;">' +
+            '<div><strong>' + esc(a.judul) + '</strong> ' + badgeStatus(a.kategori) + '</div>' +
+            '<div style="white-space:nowrap">' +
+            '<a href="' + esc(a.waShareUrl) + '" target="_blank" class="btn btn-secondary btn-sm">Bagikan WA</a> ' +
+            (d.bolehKelola ? '<button class="btn btn-danger btn-sm" onclick="hapusAgenda(\'' + esc(a.id) + '\')">Hapus</button>' : '') +
+            '</div></div>' +
+            '<div style="font-size:12.5px;color:#14532d;font-weight:600;margin-top:4px;">' + esc(a.tanggal) + ' | ' + esc(a.waktuMulai || '-') + (a.waktuSelesai ? ' - ' + esc(a.waktuSelesai) : '') + ' WIB &bull; ' + esc(a.lokasi || '-') + '</div>' +
+            (a.deskripsi ? '<p style="margin:4px 0 0;color:#4b5563;">' + esc(a.deskripsi) + '</p>' : '') + '</div>';
+        }).join('') : '<div style="color:#6b7280">Belum ada agenda terjadwal.</div>';
+
+        const hariIniStr = new Date().toISOString().substring(0, 10);
+        const agdMendatang = d.agenda.filter(function (a) { return String(a.tanggal || '') >= hariIniStr; }).length;
+        const pgmPinned = d.pengumuman.filter(function (p) { return p.pinned; }).length;
+
+        const kpiInfo = '<div class="grid-3">' +
+          '<div class="kpi-card kpi-blue"><div class="kpi-head"><span>Pengumuman</span></div><div class="kpi-body"><div class="kpi-meta">Total informasi warga</div><div class="kpi-value">' + d.pengumuman.length + ' Info</div></div></div>' +
+          '<div class="kpi-card kpi-green"><div class="kpi-head"><span>Agenda mendatang</span>' + (agdMendatang > 0 ? '<span class="kpi-pill">' + agdMendatang + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Dari ' + d.agenda.length + ' total agenda</div><div class="kpi-value">' + agdMendatang + ' Jadwal</div></div></div>' +
+          '<div class="kpi-card kpi-amber"><div class="kpi-head"><span>Disematkan</span></div><div class="kpi-body"><div class="kpi-meta">Pengumuman prioritas</div><div class="kpi-value">' + pgmPinned + ' Info</div></div></div>' +
+          '</div>';
+
+        document.getElementById('main-content').innerHTML = kpiInfo +
+          '<div class="grid-2">' +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Pengumuman Warga</h3></div>' + pgmHtml + '</div>' +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Agenda Lingkungan</h3></div>' + agdHtml + '</div>' +
+          '</div>';
+      }).catch(function (err) { toast(err.message, 'error'); });
+    }
+
+    window.bukaFormPengumuman = function () {
+      const html = '<form onsubmit="submitPengumuman(event)">' +
+        '<div class="form-group"><label>Judul Pengumuman *</label><input type="text" id="pgm-judul" required></div>' +
+        '<div class="form-group"><label>Isi Pengumuman *</label><textarea id="pgm-isi" required></textarea></div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Kategori</label><select id="pgm-kat"><option>Umum</option><option>Keamanan</option><option>Kebersihan</option><option>Sosial</option></select></div>' +
+        '<div class="form-group"><label>Sematkan di Atas?</label><select id="pgm-pin"><option value="false">Tidak</option><option value="true">Ya</option></select></div>' +
+        '</div><button type="submit" class="btn btn-primary btn-block">Terbitkan Pengumuman</button></form>';
+      bukaModal('Buat Pengumuman Baru', html);
+    };
+
+    window.submitPengumuman = function (e) {
+      e.preventDefault();
+      api('info.simpanPengumuman', {
+        judul: document.getElementById('pgm-judul').value,
+        isi: document.getElementById('pgm-isi').value,
+        kategori: document.getElementById('pgm-kat').value,
+        pinned: document.getElementById('pgm-pin').value === 'true'
+      }).then(function () { tutupModal(); toast('Pengumuman diterbitkan.'); muatInformasi(); })
+        .catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.hapusPengumuman = function (id) {
+      if (!confirm('Hapus pengumuman ini?')) return;
+      api('info.hapusPengumuman', { id: id }).then(function () { toast('Pengumuman dihapus.'); muatInformasi(); })
+        .catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.bukaFormAgenda = function () {
+      const html = '<form onsubmit="submitAgenda(event)">' +
+        '<div class="form-group"><label>Judul Agenda *</label><input type="text" id="agd-judul" required></div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Kategori</label><select id="agd-kat"><option>Kerja Bakti</option><option>Rapat</option><option>Ronda</option><option>Posyandu</option><option>Lainnya</option></select></div>' +
+        '<div class="form-group"><label>Tanggal *</label><input type="date" id="agd-tgl" required></div>' +
+        '</div><div class="form-row">' +
+        '<div class="form-group"><label>Waktu Mulai</label><input type="time" id="agd-mulai" value="08:00"></div>' +
+        '<div class="form-group"><label>Waktu Selesai</label><input type="time" id="agd-selesai" value="10:00"></div>' +
+        '</div><div class="form-group"><label>Lokasi</label><input type="text" id="agd-lokasi" placeholder="Contoh: Balai Warga RT 04"></div>' +
+        '<div class="form-group"><label>Deskripsi</label><textarea id="agd-desk"></textarea></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Simpan Agenda</button></form>';
+      bukaModal('Tambah Agenda Lingkungan', html);
+    };
+
+    window.submitAgenda = function (e) {
+      e.preventDefault();
+      api('info.simpanAgenda', {
+        judul: document.getElementById('agd-judul').value,
+        kategori: document.getElementById('agd-kat').value,
+        tanggal: document.getElementById('agd-tgl').value,
+        waktuMulai: document.getElementById('agd-mulai').value,
+        waktuSelesai: document.getElementById('agd-selesai').value,
+        lokasi: document.getElementById('agd-lokasi').value,
+        deskripsi: document.getElementById('agd-desk').value
+      }).then(function () { tutupModal(); toast('Agenda disimpan.'); muatInformasi(); })
+        .catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.hapusAgenda = function (id) {
+      if (!confirm('Hapus agenda ini?')) return;
+      api('info.hapusAgenda', { id: id }).then(function () { toast('Agenda dihapus.'); muatInformasi(); })
+        .catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    // ============================================================
+    // MODUL 8 — PENGADUAN WARGA & KONTAK DARURAT
+    // ============================================================
+    let pengaduanFilterStatus = '';
+    function muatPengaduan() {
+      document.getElementById('page-title').textContent = 'Pengaduan Warga';
+      document.getElementById('page-subtitle').textContent = 'Laporan masalah lingkungan, tindak lanjut pengurus, dan kontak darurat';
+      document.getElementById('topbar-actions').innerHTML =
+        '<button class="btn btn-primary btn-sm" onclick="bukaFormPengaduan()">+ Buat Laporan</button>';
+
+      api('pengaduan.daftar', { status: pengaduanFilterStatus }).then(function (d) {
+        STATE.cache.pengaduan = d;
+        const kontakHtml = '<div class="grid-3">' +
+          d.kontakDarurat.map(function (k) {
+            return '<div class="kpi-card kpi-red">' +
+              '<div class="kpi-head"><span>' + esc(k.peran) + '</span></div>' +
+              '<div class="kpi-body">' +
+              '<div style="font-weight:700;font-size:15px;margin-bottom:8px;">' + esc(k.nama) + '</div>' +
+              '<div style="display:flex;gap:6px;">' +
+              (k.telUrl ? '<a href="' + esc(k.telUrl) + '" class="btn btn-secondary btn-sm">Telepon</a>' : '') +
+              (k.waUrl ? '<a href="' + esc(k.waUrl) + '" target="_blank" class="btn btn-primary btn-sm">WhatsApp</a>' : '') +
+              '</div></div></div>';
+          }).join('') + '</div>';
+
+        const rows = d.pengaduan.map(function (p) {
+          return '<tr>' +
+            '<td>' + esc(String(p.dibuatPada || '').substring(0, 10)) + '<br><span style="font-size:11.5px;color:#6b7280">' + esc(p.pelaporNama) + '</span></td>' +
+            '<td><strong>' + esc(p.judul) + '</strong> <span class="badge badge-gray">' + esc(p.kategori) + '</span><br>' +
+            '<span style="color:#4b5563">' + esc(p.deskripsi) + '</span>' +
+            (p.fotoUrl ? '<br><a href="' + esc(p.fotoUrl) + '" target="_blank" style="font-size:12px">Lihat Foto Lampiran</a>' : '') + '</td>' +
+            '<td>' + badgeStatus(p.status) + '</td>' +
+            '<td>' + esc(p.catatanTindakLanjut || '-') + (p.ditanganiOleh ? '<br><span style="font-size:11.5px;color:#6b7280">Oleh: ' + esc(p.ditanganiOleh) + '</span>' : '') + '</td>' +
+            (d.bolehTindakLanjut ? '<td><button class="btn btn-secondary btn-sm" onclick="bukaFormTindakLanjut(\'' + esc(p.id) + '\')">Tindak Lanjut</button></td>' : '<td>-</td>') + '</tr>';
+        }).join('');
+
+        const aduBaru = d.pengaduan.filter(function (p) { return p.status === 'Baru'; }).length;
+        const aduProses = d.pengaduan.filter(function (p) { return p.status === 'Diproses'; }).length;
+        const aduSelesai = d.pengaduan.filter(function (p) { return p.status === 'Selesai'; }).length;
+
+        const kpiAdu = '<div class="grid-3">' +
+          '<div class="kpi-card kpi-red clickable" onclick="filterPengaduanCepat(\'Baru\')"><div class="kpi-head"><span>Laporan baru</span>' + (aduBaru > 0 ? '<span class="kpi-pill">' + aduBaru + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Belum ditindaklanjuti</div><div class="kpi-value">' + aduBaru + ' Laporan</div></div></div>' +
+          '<div class="kpi-card kpi-amber clickable" onclick="filterPengaduanCepat(\'Diproses\')"><div class="kpi-head"><span>Sedang diproses</span>' + (aduProses > 0 ? '<span class="kpi-pill">' + aduProses + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Dalam penanganan pengurus</div><div class="kpi-value">' + aduProses + ' Laporan</div></div></div>' +
+          '<div class="kpi-card kpi-green clickable" onclick="filterPengaduanCepat(\'Selesai\')"><div class="kpi-head"><span>Selesai</span></div><div class="kpi-body"><div class="kpi-meta">Total terselesaikan</div><div class="kpi-value">' + aduSelesai + ' Laporan</div></div></div>' +
+          '</div>';
+
+        const mobileAduCards = d.pengaduan.map(function (p) {
+          return '<div class="m-card">' +
+            '<div class="m-card-top">' +
+            '<div><div class="m-card-title">' + esc(p.judul) + '</div>' +
+            '<div class="m-card-sub">' + esc(p.pelaporNama) + ' &bull; ' + esc(String(p.dibuatPada || '').substring(0, 10)) + ' &bull; ' + esc(p.kategori) + '</div></div>' +
+            badgeStatus(p.status) +
+            '</div>' +
+            '<div style="font-size:13px;color:#374151;margin:4px 0;">' + esc(p.deskripsi) + '</div>' +
+            (p.catatanTindakLanjut ? '<div class="m-card-sub">Tindak lanjut: ' + esc(p.catatanTindakLanjut) + '</div>' : '') +
+            '<div class="m-card-actions">' +
+            (p.fotoUrl ? '<a href="' + esc(p.fotoUrl) + '" target="_blank" class="btn btn-secondary btn-sm">Lihat Foto</a>' : '') +
+            (d.bolehTindakLanjut ? '<button class="btn btn-primary btn-sm" onclick="bukaFormTindakLanjut(\'' + esc(p.id) + '\')">Tindak Lanjut</button>' : '') +
+            '</div></div>';
+        }).join('');
+
+        document.getElementById('main-content').innerHTML = kpiAdu +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Kontak Darurat Pengurus</h3></div>' + kontakHtml + '</div>' +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Daftar Pengaduan</h3></div>' +
+          '<div class="table-wrap desktop-only"><table><thead><tr><th>Tanggal / Pelapor</th><th>Laporan</th><th>Status</th><th>Tindak Lanjut</th><th>Aksi</th></tr></thead><tbody>' +
+          (rows || '<tr><td colspan="5" style="text-align:center;color:#6b7280">Belum ada pengaduan.</td></tr>') + '</tbody></table></div>' +
+          '<div class="m-list mobile-only">' + (mobileAduCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada pengaduan.</div>') + '</div></div>';
+      }).catch(function (err) { toast(err.message, 'error'); });
+    }
+
+    window.filterPengaduanCepat = function (status) {
+      pengaduanFilterStatus = (pengaduanFilterStatus === status) ? '' : status;
+      muatPengaduan();
+    };
+
+    window.bukaFormPengaduan = function () {
+      const fieldPelapor = adalahModePublik()
+        ? '<div class="form-row">' +
+        '<div class="form-group"><label>Nama Pelapor *</label><input type="text" id="adu-pelapor" required placeholder="Nama Anda"></div>' +
+        '<div class="form-group"><label>No WhatsApp (Opsional)</label><input type="text" id="adu-wa" placeholder="0812..."></div>' +
+        '</div>'
+        : '';
+      const html = '<form onsubmit="submitPengaduan(event)">' +
+        fieldPelapor +
+        '<div class="form-group"><label>Kategori</label><select id="adu-kat"><option>Fasilitas Umum</option><option>Keamanan</option><option>Kebersihan</option><option>Saluran Air</option><option>Lainnya</option></select></div>' +
+        '<div class="form-group"><label>Judul Laporan *</label><input type="text" id="adu-judul" required></div>' +
+        '<div class="form-group"><label>Deskripsi *</label><textarea id="adu-desk" required></textarea></div>' +
+        '<div class="form-group"><label>Foto Opsional (maks 3 MB)</label><input type="file" id="adu-file" accept="image/*"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block" id="btn-submit-adu">Kirim Pengaduan</button></form>';
+      bukaModal('Buat Laporan Pengaduan', html);
+    };
+
+    window.submitPengaduan = function (e) {
+      e.preventDefault();
+      const btn = document.getElementById('btn-submit-adu');
+      btn.disabled = true;
+      const pelaporEl = document.getElementById('adu-pelapor');
+      const waEl = document.getElementById('adu-wa');
+      bacaFileBase64(document.getElementById('adu-file')).then(function (f) {
+        return api('pengaduan.buat', {
+          pelaporNama: pelaporEl ? pelaporEl.value : '',
+          pelaporNoWa: waEl ? waEl.value : '',
+          kategori: document.getElementById('adu-kat').value,
+          judul: document.getElementById('adu-judul').value,
+          deskripsi: document.getElementById('adu-desk').value,
+          fotoBase64: f ? f.base64 : '',
+          fotoMimeType: f ? f.mimeType : ''
+        });
+      }).then(function () { tutupModal(); toast('Pengaduan berhasil dikirim.'); muatPengaduan(); })
+        .catch(function (err) { btn.disabled = false; toast(err.message, 'error'); });
+    };
+
+    window.bukaFormTindakLanjut = function (id) {
+      const item = STATE.cache.pengaduan.pengaduan.find(function (x) { return x.id === id; });
+      const html = '<form onsubmit="submitTindakLanjut(event)">' +
+        '<input type="hidden" id="tl-id" value="' + esc(id) + '">' +
+        '<div class="form-group"><label>Status</label><select id="tl-status">' +
+        ['Baru', 'Diproses', 'Selesai'].map(function (s) {
+          return '<option value="' + s + '"' + (item && item.status === s ? ' selected' : '') + '>' + s + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="form-group"><label>Catatan Tindak Lanjut</label><textarea id="tl-catatan">' + esc(item ? item.catatanTindakLanjut : '') + '</textarea></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Simpan Tindak Lanjut</button></form>';
+      bukaModal('Tindak Lanjut Pengaduan', html);
+    };
+
+    window.submitTindakLanjut = function (e) {
+      e.preventDefault();
+      api('pengaduan.tindakLanjut', {
+        idPengaduan: document.getElementById('tl-id').value,
+        status: document.getElementById('tl-status').value,
+        catatanTindakLanjut: document.getElementById('tl-catatan').value
+      }).then(function () { tutupModal(); toast('Tindak lanjut disimpan.'); muatPengaduan(); })
+        .catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    // ============================================================
+    // MODUL 9 — INVENTARIS
+    // ============================================================
+    function muatInventaris() {
+      document.getElementById('page-title').textContent = 'Inventaris Lingkungan';
+      document.getElementById('page-subtitle').textContent = 'Daftar aset RT/RW, kondisi, lokasi penyimpanan, dan riwayat peminjaman';
+
+      api('inventaris.daftar', {}).then(function (d) {
+        STATE.cache.inventaris = d;
+        if (d.bolehKelola) {
+          document.getElementById('topbar-actions').innerHTML =
+            '<button class="btn btn-primary btn-sm" onclick="bukaFormInventaris()">+ Tambah Aset</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="bukaFormPinjam()">Catat Peminjaman</button>';
+        }
+
+        const rowsAset = d.aset.map(function (a) {
+          return '<tr>' +
+            '<td><code>' + esc(a.kodeBarang) + '</code></td>' +
+            '<td><strong>' + esc(a.namaBarang) + '</strong><br><span style="font-size:11.5px;color:#6b7280">' + esc(a.kategori) + '</span></td>' +
+            '<td><strong>' + a.jumlahTersedia + '</strong> / ' + a.jumlahTotal + '</td>' +
+            '<td>' + badgeStatus(a.kondisi) + '</td>' +
+            '<td>' + esc(a.lokasi) + '</td>' +
+            (d.bolehKelola ? '<td><button class="btn btn-secondary btn-sm" onclick="bukaFormInventaris(\'' + esc(a.id) + '\')">Ubah</button></td>' : '<td>-</td>') + '</tr>';
+        }).join('');
+
+        const rowsPinjam = d.peminjaman.map(function (p) {
+          return '<tr>' +
+            '<td>' + esc(p.tanggalPinjam) + '</td>' +
+            '<td><strong>' + esc(p.namaBarang) + '</strong> (' + p.jumlah + ')</td>' +
+            '<td>' + esc(p.namaPeminjam) + '</td>' +
+            '<td>' + esc(p.rencanaKembali || '-') + (p.tanggalKembali ? '<br>Kembali: ' + esc(p.tanggalKembali) : '') + '</td>' +
+            '<td>' + badgeStatus(p.status) + '</td>' +
+            '<td>' + (d.bolehKelola && p.status === 'Dipinjam' ? '<button class="btn btn-primary btn-sm" onclick="prosesKembaliAset(\'' + esc(p.id) + '\')">Kembalikan</button>' : '-') + '</td></tr>';
+        }).join('');
+
+        const totalUnit = d.aset.reduce(function (acc, a) { return acc + a.jumlahTotal; }, 0);
+        const totalTersedia = d.aset.reduce(function (acc, a) { return acc + a.jumlahTersedia; }, 0);
+        const pjmAktif = d.peminjaman.filter(function (p) { return p.status === 'Dipinjam'; }).length;
+        const asetRusak = d.aset.filter(function (a) { return a.kondisi !== 'Baik'; }).length;
+
+        const kpiInv = '<div class="grid-4">' +
+          '<div class="kpi-card kpi-blue clickable" onclick="window.scrollTo({top:220,behavior:\'smooth\'})"><div class="kpi-head"><span>Jenis aset</span><span class="kpi-pill">' + d.aset.length + '</span></div><div class="kpi-body"><div class="kpi-meta">Total seluruh barang</div><div class="kpi-value">' + totalUnit + ' Unit</div></div></div>' +
+          '<div class="kpi-card kpi-green clickable" onclick="window.scrollTo({top:220,behavior:\'smooth\'})"><div class="kpi-head"><span>Unit tersedia</span></div><div class="kpi-body"><div class="kpi-meta">Siap dipinjam</div><div class="kpi-value">' + totalTersedia + ' Unit</div></div></div>' +
+          '<div class="kpi-card kpi-amber clickable" onclick="window.scrollTo({top:document.body.scrollHeight,behavior:\'smooth\'})"><div class="kpi-head"><span>Sedang dipinjam</span>' + (pjmAktif > 0 ? '<span class="kpi-pill">' + pjmAktif + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Peminjaman aktif</div><div class="kpi-value">' + pjmAktif + ' Transaksi</div></div></div>' +
+          '<div class="kpi-card kpi-red clickable" onclick="window.scrollTo({top:220,behavior:\'smooth\'})"><div class="kpi-head"><span>Perlu perbaikan / rusak</span>' + (asetRusak > 0 ? '<span class="kpi-pill">' + asetRusak + '</span>' : '') + '</div><div class="kpi-body"><div class="kpi-meta">Kondisi selain Baik</div><div class="kpi-value">' + asetRusak + ' Jenis</div></div></div>' +
+          '</div>';
+
+        const mobileAsetCards = d.aset.map(function (a) {
+          return '<div class="m-card">' +
+            '<div class="m-card-top">' +
+            '<div><div class="m-card-title">' + esc(a.namaBarang) + '</div>' +
+            '<div class="m-card-sub">' + esc(a.kodeBarang) + ' &bull; ' + esc(a.kategori) + ' &bull; ' + esc(a.lokasi) + '</div></div>' +
+            badgeStatus(a.kondisi) +
+            '</div>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">' +
+            '<span>Tersedia <strong>' + a.jumlahTersedia + '</strong> / ' + a.jumlahTotal + ' unit</span>' +
+            (d.bolehKelola ? '<button class="btn btn-secondary btn-sm" onclick="bukaFormInventaris(\'' + esc(a.id) + '\')">Ubah</button>' : '') +
+            '</div></div>';
+        }).join('');
+
+        const mobilePinjamCards = d.peminjaman.map(function (p) {
+          return '<div class="m-card">' +
+            '<div class="m-card-top">' +
+            '<div><div class="m-card-title">' + esc(p.namaBarang) + ' (' + p.jumlah + ')</div>' +
+            '<div class="m-card-sub">' + esc(p.namaPeminjam) + ' &bull; Pinjam: ' + esc(p.tanggalPinjam) + '</div></div>' +
+            badgeStatus(p.status) +
+            '</div>' +
+            '<div class="m-card-sub">Rencana kembali: ' + esc(p.rencanaKembali || '-') + (p.tanggalKembali ? (' &bull; Kembali: ' + esc(p.tanggalKembali)) : '') + '</div>' +
+            (d.bolehKelola && p.status === 'Dipinjam' ? '<div class="m-card-actions"><button class="btn btn-primary btn-sm" onclick="prosesKembaliAset(\'' + esc(p.id) + '\')">Kembalikan</button></div>' : '') +
+            '</div>';
+        }).join('');
+
+        document.getElementById('main-content').innerHTML = kpiInv +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Daftar Aset</h3></div>' +
+          '<div class="table-wrap desktop-only"><table><thead><tr><th>Kode</th><th>Nama Barang</th><th>Tersedia / Total</th><th>Kondisi</th><th>Lokasi</th><th>Aksi</th></tr></thead><tbody>' +
+          (rowsAset || '<tr><td colspan="6" style="text-align:center;color:#6b7280">Belum ada aset inventaris.</td></tr>') + '</tbody></table></div>' +
+          '<div class="m-list mobile-only">' + (mobileAsetCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada aset inventaris.</div>') + '</div></div>' +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Riwayat Peminjaman</h3></div>' +
+          '<div class="table-wrap desktop-only"><table><thead><tr><th>Tgl Pinjam</th><th>Barang</th><th>Peminjam</th><th>Rencana / Kembali</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+          (rowsPinjam || '<tr><td colspan="6" style="text-align:center;color:#6b7280">Belum ada data peminjaman.</td></tr>') + '</tbody></table></div>' +
+          '<div class="m-list mobile-only">' + (mobilePinjamCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">Belum ada data peminjaman.</div>') + '</div></div>';
+      }).catch(function (err) { toast(err.message, 'error'); });
+    }
+
+    window.bukaFormInventaris = function (id) {
+      const ex = id ? (STATE.cache.inventaris.aset || []).find(function (a) { return a.id === id; }) : null;
+      const html = '<form onsubmit="submitInventaris(event)">' +
+        '<input type="hidden" id="inv-id" value="' + esc(ex ? ex.id : '') + '">' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Nama Barang *</label><input type="text" id="inv-nama" required value="' + esc(ex ? ex.namaBarang : '') + '"></div>' +
+        '<div class="form-group"><label>Kategori</label><input type="text" id="inv-kat" value="' + esc(ex ? ex.kategori : 'Perlengkapan Acara') + '"></div>' +
+        '</div><div class="form-row">' +
+        '<div class="form-group"><label>Jumlah Total *</label><input type="number" id="inv-jml" required min="1" value="' + esc(ex ? ex.jumlahTotal : 1) + '"></div>' +
+        '<div class="form-group"><label>Kondisi</label><select id="inv-kondisi">' +
+        ['Baik', 'Perlu Perbaikan', 'Rusak'].map(function (k) { return '<option' + (ex && ex.kondisi === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') +
+        '</select></div></div>' +
+        '<div class="form-group"><label>Lokasi Penyimpanan</label><input type="text" id="inv-lokasi" value="' + esc(ex ? ex.lokasi : 'Gudang Balai RT') + '"></div>' +
+        '<div class="form-group"><label>Catatan</label><input type="text" id="inv-catatan" value="' + esc(ex ? ex.catatan : '') + '"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Simpan Aset</button></form>';
+      bukaModal(ex ? 'Ubah Aset Inventaris' : 'Tambah Aset Inventaris', html);
+    };
+
+    window.submitInventaris = function (e) {
+      e.preventDefault();
+      api('inventaris.simpan', {
+        id: document.getElementById('inv-id').value,
+        namaBarang: document.getElementById('inv-nama').value,
+        kategori: document.getElementById('inv-kat').value,
+        jumlahTotal: document.getElementById('inv-jml').value,
+        kondisi: document.getElementById('inv-kondisi').value,
+        lokasi: document.getElementById('inv-lokasi').value,
+        catatan: document.getElementById('inv-catatan').value
+      }).then(function () { tutupModal(); toast('Aset inventaris disimpan.'); muatInventaris(); })
+        .catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.bukaFormPinjam = function () {
+      const opts = (STATE.cache.inventaris.aset || []).map(function (a) {
+        return '<option value="' + esc(a.id) + '">' + esc(a.namaBarang) + ' (Tersedia: ' + a.jumlahTersedia + ')</option>';
+      }).join('');
+      const html = '<form onsubmit="submitPinjam(event)">' +
+        '<div class="form-group"><label>Pilih Aset *</label><select id="pjm-aset" required>' + opts + '</select></div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Nama Peminjam *</label><input type="text" id="pjm-nama" required></div>' +
+        '<div class="form-group"><label>Jumlah *</label><input type="number" id="pjm-jml" required min="1" value="1"></div>' +
+        '</div><div class="form-row">' +
+        '<div class="form-group"><label>No WA Peminjam</label><input type="text" id="pjm-wa"></div>' +
+        '<div class="form-group"><label>Rencana Kembali</label><input type="date" id="pjm-kembali"></div>' +
+        '</div><div class="form-group"><label>Catatan</label><input type="text" id="pjm-catatan"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Catat Peminjaman</button></form>';
+      bukaModal('Catat Peminjaman Aset', html);
+    };
+
+    window.submitPinjam = function (e) {
+      e.preventDefault();
+      api('inventaris.pinjam', {
+        idInventaris: document.getElementById('pjm-aset').value,
+        namaPeminjam: document.getElementById('pjm-nama').value,
+        jumlah: document.getElementById('pjm-jml').value,
+        noWaPeminjam: document.getElementById('pjm-wa').value,
+        rencanaKembali: document.getElementById('pjm-kembali').value,
+        catatan: document.getElementById('pjm-catatan').value
+      }).then(function () { tutupModal(); toast('Peminjaman dicatat.'); muatInventaris(); })
+        .catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.prosesKembaliAset = function (idPeminjaman) {
+      const kondisi = prompt('Kondisi barang saat dikembalikan (Baik / Perlu Perbaikan / Rusak):', 'Baik');
+      if (kondisi === null) return;
+      api('inventaris.kembali', { idPeminjaman: idPeminjaman, kondisiKembali: kondisi }).then(function () {
+        toast('Pengembalian aset berhasil dicatat.');
+        muatInventaris();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    // ============================================================
+    // PENGATURAN, AKUN PENGGUNA, BACKUP & ROADMAP MODUL 10
+    // ============================================================
+    function muatPengaturan() {
+      document.getElementById('page-title').textContent = 'Pengaturan & Sistem';
+      document.getElementById('page-subtitle').textContent = 'Identitas RT/RW, QRIS resmi, WhatsApp, akun pengguna, dan pencadangan';
+
+      api('pengaturan.ambil', {}).then(function (d) {
+        STATE.cache.pengaturan = d;
+        const p = d.pengaturan;
+        let actions = '';
+        if (d.bolehEditPengaturan) {
+          actions += '<button class="btn btn-secondary btn-sm" onclick="jalankanBackupDb()">Cadangkan ke Drive</button>';
+        }
+        if (d.bolehKelolaPengguna) {
+          actions += '<button class="btn btn-primary btn-sm" onclick="bukaFormPengguna()">+ Akun Pengguna</button>';
+        }
+        document.getElementById('topbar-actions').innerHTML = actions;
+
+        const formIdentitas = '<form onsubmit="submitPengaturan(event)" class="card">' +
+          '<div class="card-header"><h3 class="card-title">Identitas Wilayah, QRIS & WhatsApp</h3></div>' +
+          '<div class="form-row">' +
+          '<div class="form-group"><label>Nama RT</label><input type="text" id="set-nama-rt" value="' + esc(p.nama_rt || '') + '"></div>' +
+          '<div class="form-group"><label>Nama RW</label><input type="text" id="set-nama-rw" value="' + esc(p.nama_rw || '') + '"></div>' +
+          '</div><div class="form-row">' +
+          '<div class="form-group"><label>Kelurahan</label><input type="text" id="set-kel" value="' + esc(p.kelurahan || '') + '"></div>' +
+          '<div class="form-group"><label>Kota / Kabupaten</label><input type="text" id="set-kota" value="' + esc(p.kota || '') + '"></div>' +
+          '</div><div class="form-row">' +
+          '<div class="form-group"><label>Unggah Logo Baru (Opsional)</label><input type="file" id="set-logo-file" accept="image/*"></div>' +
+          '<div class="form-group"><label>Unggah Gambar QRIS Resmi</label><input type="file" id="set-qris-file" accept="image/*"></div>' +
+          '</div><div class="form-row">' +
+          '<div class="form-group"><label>Nama Merchant QRIS</label><input type="text" id="set-qris-merchant" value="' + esc(p.qris_nama_merchant || '') + '"></div>' +
+          '<div class="form-group"><label>No WhatsApp Bendahara (Konfirmasi Iuran)</label><input type="text" id="set-wa-bendahara" placeholder="Contoh: 081234567890" value="' + esc(p.wa_bendahara || '') + '"></div>' +
+          '</div><div class="form-row">' +
+          '<div class="form-group"><label>Izinkan Pembayaran Sebagian</label><select id="set-sebagian"><option value="true"' + (p.izinkan_bayar_sebagian === 'true' ? ' selected' : '') + '>Ya, Diizinkan</option><option value="false"' + (p.izinkan_bayar_sebagian !== 'true' ? ' selected' : '') + '>Tidak (Harus Lunas)</option></select></div>' +
+          '<div class="form-group"><label>Kas Uang Lama / Saldo Sebelumnya (Rp)</label><input type="number" id="set-saldo-awal" value="' + esc(p.saldo_awal_kas || '0') + '"></div>' +
+          '</div><div class="form-row">' +
+          '<div class="form-group"><label>Mode Otomatis WA Cloud API</label><select id="set-wa-auto"><option value="false"' + (p.wa_mode_otomatis !== 'true' ? ' selected' : '') + '>Nonaktif (Manual saja)</option><option value="true"' + (p.wa_mode_otomatis === 'true' ? ' selected' : '') + '>Aktif (Jika token & template siap)</option></select></div>' +
+          '<div class="form-group"><label>Jeda Pengingat WA (Hari)</label><input type="number" id="set-wa-jeda" min="1" value="' + esc(p.wa_jeda_pengingat_hari || '7') + '"></div>' +
+          '</div><div class="form-group"><label>Nama Template Meta WA</label><input type="text" id="set-wa-tpl" value="' + esc(p.wa_template_nama || '') + '"></div>' +
+          '<button type="submit" class="btn btn-primary" id="btn-simpan-set">Simpan Pengaturan</button></form>';
+
+        let penggunaHtml = '';
+        if (d.bolehKelolaPengguna) {
+          const rowsU = d.pengguna.map(function (u) {
+            return '<tr><td><strong>' + esc(u.username) + '</strong></td><td>' + esc(u.nama) + '</td><td>' + badgeStatus(u.peran) + '</td><td>RT ' + esc(u.rt || '-') + '/RW ' + esc(u.rw || '-') + '</td><td>' + (u.statusAktif ? badgeStatus('Aktif') : '<span class="badge badge-gray">Nonaktif</span>') + '</td>' +
+              '<td><button class="btn btn-secondary btn-sm" onclick="bukaFormPengguna(\'' + esc(u.id) + '\')">Ubah</button></td></tr>';
+          }).join('');
+          const mobileUsers = d.pengguna.map(function (u) {
+            return '<div class="m-card">' +
+              '<div class="m-card-top">' +
+              '<div><div class="m-card-title">' + esc(u.nama) + '</div>' +
+              '<div class="m-card-sub">@' + esc(u.username) + ' &bull; RT ' + esc(u.rt || '-') + '/RW ' + esc(u.rw || '-') + '</div></div>' +
+              badgeStatus(u.peran) +
+              '</div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">' +
+              (u.statusAktif ? badgeStatus('Aktif') : '<span class="badge badge-gray">Nonaktif</span>') +
+              '<button class="btn btn-secondary btn-sm" onclick="bukaFormPengguna(\'' + esc(u.id) + '\')">Ubah</button>' +
+              '</div></div>';
+          }).join('');
+          penggunaHtml = '<div class="card"><div class="card-header"><h3 class="card-title">Manajemen Akun Pengguna</h3></div>' +
+            '<div class="table-wrap desktop-only"><table><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Wilayah</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' + rowsU + '</tbody></table></div>' +
+            '<div class="m-list mobile-only">' + mobileUsers + '</div></div>';
+        }
+
+        const mobileRoadmap = d.roadmapModul10.map(function (r) {
+          return '<div class="m-card"><div class="m-card-top"><div class="m-card-title">' + esc(r.nama) + '</div><span class="badge badge-blue">' + esc(r.status) + '</span></div>' +
+            '<div class="m-card-sub">' + esc(r.catatan) + '</div></div>';
+        }).join('');
+        const roadmapHtml = '<div class="card"><div class="card-header"><h3 class="card-title">Modul 10 — Rencana Pengembangan Bertahap</h3></div>' +
+          '<div class="table-wrap desktop-only"><table><thead><tr><th>Modul</th><th>Status</th><th>Ketentuan</th></tr></thead><tbody>' +
+          d.roadmapModul10.map(function (r) {
+            return '<tr><td><strong>' + esc(r.nama) + '</strong></td><td><span class="badge badge-blue">' + esc(r.status) + '</span></td><td>' + esc(r.catatan) + '</td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          '<div class="m-list mobile-only">' + mobileRoadmap + '</div></div>';
+
+        const kpiSet = '<div class="grid-3">' +
+          '<div class="kpi-card kpi-green"><div class="kpi-head"><span>Wilayah aktif</span></div><div class="kpi-body"><div class="kpi-meta">' + esc(p.kelurahan || '-') + '</div><div class="kpi-value">' + esc((p.nama_rt || 'RT') + ' / ' + (p.nama_rw || 'RW')) + '</div></div></div>' +
+          '<div class="kpi-card kpi-blue"><div class="kpi-head"><span>QRIS &amp; WhatsApp</span></div><div class="kpi-body"><div class="kpi-meta">QRIS: ' + (p.qris_url ? 'Terpasang' : 'Belum diunggah') + ' &bull; WA: ' + (d.statusWaCloud.siap ? 'Cloud API' : 'Manual') + '</div><div class="kpi-value">' + (p.izinkan_bayar_sebagian === 'true' ? 'Cicilan Aktif' : 'Bayar Penuh') + '</div></div></div>' +
+          '<div class="kpi-card kpi-amber"><div class="kpi-head"><span>Akun &amp; log sistem</span></div><div class="kpi-body"><div class="kpi-meta">Saldo awal kas ' + rupiah(p.saldo_awal_kas || 0) + '</div><div class="kpi-value">' + (d.pengguna.length ? (d.pengguna.length + ' Akun') : (d.aktivitas.length + ' Log')) + '</div></div></div>' +
+          '</div>';
+
+        document.getElementById('main-content').innerHTML = kpiSet + formIdentitas + penggunaHtml + roadmapHtml;
+      }).catch(function (err) { toast(err.message, 'error'); });
+    }
+
+    window.submitPengaturan = function (e) {
+      e.preventDefault();
+      const btn = document.getElementById('btn-simpan-set');
+      btn.disabled = true;
+      Promise.all([
+        bacaFileBase64(document.getElementById('set-logo-file')),
+        bacaFileBase64(document.getElementById('set-qris-file'))
+      ]).then(function (files) {
+        return api('pengaturan.simpan', {
+          nama_rt: document.getElementById('set-nama-rt').value,
+          nama_rw: document.getElementById('set-nama-rw').value,
+          kelurahan: document.getElementById('set-kel').value,
+          kota: document.getElementById('set-kota').value,
+          qris_nama_merchant: document.getElementById('set-qris-merchant').value,
+          wa_bendahara: document.getElementById('set-wa-bendahara').value,
+          izinkan_bayar_sebagian: document.getElementById('set-sebagian').value,
+          wa_mode_otomatis: document.getElementById('set-wa-auto').value,
+          wa_jeda_pengingat_hari: document.getElementById('set-wa-jeda').value,
+          wa_template_nama: document.getElementById('set-wa-tpl').value,
+          saldo_awal_kas: document.getElementById('set-saldo-awal').value,
+          logoBase64: files[0] ? files[0].base64 : '',
+          logoMimeType: files[0] ? files[0].mimeType : '',
+          qrisBase64: files[1] ? files[1].base64 : '',
+          qrisMimeType: files[1] ? files[1].mimeType : ''
+        });
+      }).then(function () {
+        btn.disabled = false;
+        toast('Pengaturan berhasil disimpan.');
+        api('publik.identitas', {}).then(terapkanIdentitas);
+        muatPengaturan();
+      }).catch(function (err) { btn.disabled = false; toast(err.message, 'error'); });
+    };
+
+    window.bukaFormPengguna = function (id) {
+      const ex = id ? (STATE.cache.pengaturan.pengguna || []).find(function (u) { return u.id === id; }) : null;
+      const peranOpts = (STATE.cache.pengaturan.daftarPeran || []).map(function (r) {
+        return '<option value="' + esc(r) + '"' + (ex && ex.peran === r ? ' selected' : '') + '>' + esc(r) + '</option>';
+      }).join('');
+      const html = '<form onsubmit="submitPengguna(event)">' +
+        '<input type="hidden" id="usr-id" value="' + esc(ex ? ex.id : '') + '">' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Username *</label><input type="text" id="usr-uname" required value="' + esc(ex ? ex.username : '') + '"></div>' +
+        '<div class="form-group"><label>Nama Lengkap *</label><input type="text" id="usr-nama" required value="' + esc(ex ? ex.nama : '') + '"></div>' +
+        '</div><div class="form-row">' +
+        '<div class="form-group"><label>Peran *</label><select id="usr-peran">' + peranOpts + '</select></div>' +
+        '<div class="form-group"><label>Nomor WhatsApp</label><input type="text" id="usr-wa" value="' + esc(ex ? ex.noWa : '') + '"></div>' +
+        '</div><div class="form-row">' +
+        '<div class="form-group"><label>RT</label><input type="text" id="usr-rt" value="' + esc(ex ? ex.rt : '04') + '"></div>' +
+        '<div class="form-group"><label>RW</label><input type="text" id="usr-rw" value="' + esc(ex ? ex.rw : '02') + '"></div>' +
+        '</div><div class="form-row">' +
+        '<div class="form-group"><label>ID Keluarga (khusus Warga)</label><input type="text" id="usr-kk" placeholder="Contoh: KK-001" value="' + esc(ex ? ex.idKeluarga : '') + '"></div>' +
+        '<div class="form-group"><label>' + (ex ? 'Kata Sandi Baru (kosongkan jika tetap)' : 'Kata Sandi Awal * (min 6 karakter)') + '</label><input type="password" id="usr-pass" ' + (ex ? '' : 'required minlength="6"') + '></div>' +
+        '</div><button type="submit" class="btn btn-primary btn-block">Simpan Akun</button></form>';
+      bukaModal(ex ? 'Ubah Akun Pengguna' : 'Tambah Akun Pengguna', html);
+    };
+
+    window.submitPengguna = function (e) {
+      e.preventDefault();
+      const id = document.getElementById('usr-id').value;
+      const pass = document.getElementById('usr-pass').value;
+      api('pengaturan.simpanPengguna', {
+        id: id,
+        username: document.getElementById('usr-uname').value,
+        nama: document.getElementById('usr-nama').value,
+        peran: document.getElementById('usr-peran').value,
+        noWa: document.getElementById('usr-wa').value,
+        rt: document.getElementById('usr-rt').value,
+        rw: document.getElementById('usr-rw').value,
+        idKeluarga: document.getElementById('usr-kk').value,
+        password: id ? '' : pass,
+        passwordBaru: id ? pass : ''
+      }).then(function () { tutupModal(); toast('Akun pengguna disimpan.'); muatPengaturan(); })
+        .catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.jalankanBackupDb = function () {
+      api('pengaturan.backup', {}).then(function (res) {
+        toast('Cadangan dibuat: ' + res.nama);
+        if (res.url) window.open(res.url, '_blank', 'noopener');
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    // ============================================================
+    // AUTH ADMIN / PENGURUS, UBAH SANDI & CEK SURAT PUBLIK
+    // ============================================================
+    window.bukaModalLogin = function () {
+      const html = '<div class="notice">Warga dan pengunjung umum tidak perlu login. Halaman ini khusus untuk Administrator dan Pengurus RT/RW.</div>' +
+        '<form onsubmit="submitLoginAdmin(event)">' +
+        '<div class="form-group"><label>Username atau Nomor WhatsApp</label><input type="text" id="login-id" placeholder="Contoh: admin" required autocomplete="username"></div>' +
+        '<div class="form-group"><label>Kata Sandi</label><input type="password" id="login-pass" placeholder="Masukkan kata sandi" required autocomplete="current-password"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block" id="btn-login">Masuk</button></form>';
+      bukaModal('Masuk Admin / Pengurus', html);
+    };
+
+    window.submitLoginAdmin = function (e) {
+      e.preventDefault();
+      const btn = document.getElementById('btn-login');
+      btn.disabled = true;
+      btn.textContent = 'Memeriksa...';
+      api('auth.login', {
+        identifier: document.getElementById('login-id').value,
+        password: document.getElementById('login-pass').value
+      }).then(function (res) {
+        STATE.token = res.token;
+        simpanTokenAman(res.token);
+        tutupModal();
+        toast('Berhasil masuk sebagai ' + res.pengguna.nama + ' (' + res.pengguna.peran + ').');
+        masukKeAplikasi(res.pengguna);
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = 'Masuk';
+        toast(err.message, 'error');
+      });
+    };
+
+    window.bukaModalUbahSandi = function () {
+      const html = '<form onsubmit="submitUbahSandi(event)">' +
+        '<div class="form-group"><label>Kata Sandi Lama</label><input type="password" id="sandi-lama" required></div>' +
+        '<div class="form-group"><label>Kata Sandi Baru (minimal 6 karakter)</label><input type="password" id="sandi-baru" required minlength="6"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block">Perbarui Kata Sandi</button></form>';
+      bukaModal('Ubah Kata Sandi', html);
+    };
+
+    window.submitUbahSandi = function (e) {
+      e.preventDefault();
+      api('auth.ubahSandi', {
+        passwordLama: document.getElementById('sandi-lama').value,
+        passwordBaru: document.getElementById('sandi-baru').value
+      }).then(function (res) { tutupModal(); toast(res.pesan); })
+        .catch(function (err) { toast(err.message, 'error'); });
+    };
+
+    window.keluarAplikasi = function (tanpaPanggilApi) {
+      if (!tanpaPanggilApi && STATE.token) {
+        api('auth.logout', {}).catch(function () { });
+      }
+      STATE.token = '';
+      STATE.user = { id: 'PUBLIK', nama: 'Warga / Publik', peran: 'Publik', rt: '', rw: '' };
+      simpanTokenAman('');
+      if (!tanpaPanggilApi) toast('Anda kembali ke mode Warga / Publik.');
+      bukaHalaman('dashboard');
+    };
+
+    function masukKeAplikasi(pengguna) {
+      STATE.user = pengguna;
+      bukaHalaman('dashboard');
+    }
+
+    window.periksaKodeSuratPublik = function () {
+      const el = document.getElementById('cek-kode-surat');
+      const out = document.getElementById('hasil-cek-surat');
+      const kode = el ? el.value.trim() : '';
+      if (!kode) { out.innerHTML = '<span style="color:#b91c1c">Masukkan kode pemeriksaan surat.</span>'; return; }
+      out.textContent = 'Memeriksa...';
+      api('publik.verifikasiSurat', { kode: kode }).then(function (info) {
+        if (!info.ditemukan) {
+          out.innerHTML = '<span style="color:#b91c1c">Kode surat tidak ditemukan pada arsip.</span>';
+          return;
+        }
+        out.innerHTML = '<div class="notice notice-green">' +
+          '<strong>' + esc(info.nomorSurat) + '</strong><br>' +
+          esc(info.jenisSurat) + ' &bull; Status: <strong>' + esc(info.status) + '</strong><br>' +
+          'Wilayah: ' + esc(info.wilayah) + '<br>' +
+          '<span style="font-size:11px">' + esc(info.catatanHukum) + '</span></div>';
+      }).catch(function (err) { out.innerHTML = '<span style="color:#b91c1c">' + esc(err.message) + '</span>'; });
+    };
+
+    // Inisialisasi: langsung render navigasi agar sidebar tidak pernah kosong,
+    // lalu pulihkan sesi Admin jika ada token atau langsung buka Dashboard Publik.
+    try {
+      terapkanIdentitas(STATE.identitas);
+      renderNavigasi();
+      if (window.GAS_API_URL && (!STATE.identitas || !STATE.identitas.namaRt)) {
+        api('publik.identitas', {}).then(function (id) {
+          if (id) terapkanIdentitas(id);
+        }).catch(function () { });
+      }
+      if (STATE.token) {
+        api('auth.me', {}).then(function (res) {
+          if (res.identitas) terapkanIdentitas(res.identitas);
+          masukKeAplikasi(res.pengguna);
+        }).catch(function () {
+          keluarAplikasi(true);
+        });
+      } else {
+        masukKeAplikasi({ id: 'PUBLIK', nama: 'Warga / Publik', peran: 'Publik', rt: '', rw: '' });
+      }
+    } catch (errInit) {
+      document.getElementById('main-content').innerHTML =
+        '<div class="card"><strong>Gagal memuat aplikasi:</strong> ' + esc(errInit && errInit.message ? errInit.message : String(errInit)) + '</div>';
+    }
+  })();

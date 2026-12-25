@@ -1,0 +1,25 @@
+{
+  "name": "RT04/RW23 — Portal Warga",
+  "short_name": "RT04/RW23",
+  "description": "Aplikasi administrasi, iuran QRIS, kas, dan informasi warga RT04/RW23",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#14532d",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
