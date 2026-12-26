@@ -2691,34 +2691,72 @@
       const teks = item.waShareText || '';
       const grupUrl = d.waGrupUrl || 'https://chat.whatsapp.com/0sbDNfLkFNyFJrIWzLNMKI?mode=gi_t';
 
+      function salinFallback(str) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = str;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, str.length);
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) { }
+      }
+
       function salinTeks(str) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(str).catch(function () { });
+          navigator.clipboard.writeText(str).catch(function () { salinFallback(str); });
         } else {
-          try {
-            const ta = document.createElement('textarea');
-            ta.value = str;
-            ta.style.position = 'fixed';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            document.body.removeChild(ta);
-          } catch (e) { }
+          salinFallback(str);
         }
       }
 
+      STATE.cache.teksSalinTerakhir = teks;
       salinTeks(teks);
-      toast('Pesan sudah disalin! Tinggal Tempel (Paste) & Kirim di Grup WA RT04.');
+      toast('Pesan disalin! Di Grup WA RT04 tinggal Tempel (Paste) lalu Kirim.');
 
       const html =
-        '<div class="notice notice-green">Pesan di bawah sudah otomatis <strong>disalin ke clipboard</strong>. WhatsApp tidak mengizinkan teks otomatis masuk ke tautan grup, jadi Anda tinggal pilih salah satu cara cepat berikut:</div>' +
+        '<div class="notice notice-green">WhatsApp tidak mendukung isi teks otomatis ke tautan grup. Pesan di bawah sudah <strong>disalin ke clipboard</strong> — setelah grup terbuka, cukup <strong>Tempel (Paste / Cmd+V)</strong> di kolom ketik lalu <strong>Kirim</strong>.</div>' +
         '<pre style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;font-family:inherit;font-size:12.5px;white-space:pre-wrap;margin:0 0 12px;">' + esc(teks) + '</pre>' +
         '<div style="display:grid;gap:8px;">' +
+        '<button type="button" class="btn btn-secondary btn-block" onclick="salinTeksAgendaTerakhir()">Salin Teks Pesan</button>' +
         '<a href="' + esc(grupUrl) + '" target="_blank" rel="noopener" class="btn btn-primary btn-block">Buka Grup WA RT04 (lalu Tempel &amp; Kirim)</a>' +
-        '<a href="' + esc(item.waShareUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Kirim via WA (Pilih Grup RT04, teks otomatis terisi)</a>' +
+        '<a href="' + esc(item.waShareUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Kirim via WA (teks terisi otomatis, tinggal pilih grup)</a>' +
         '</div>';
       bukaModal('Kirim ke Grup WhatsApp RT04', html);
+    };
+
+    window.salinTeksAgendaTerakhir = function () {
+      const str = STATE.cache.teksSalinTerakhir || '';
+      if (!str) return;
+      const fallback = function () {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = str;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, str.length);
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) { }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(str).then(function () {
+          toast('Teks berhasil disalin ke clipboard.');
+        }).catch(function () {
+          fallback();
+          toast('Teks berhasil disalin ke clipboard.');
+        });
+      } else {
+        fallback();
+        toast('Teks berhasil disalin ke clipboard.');
+      }
     };
 
     window.bukaFormPengumuman = function () {
