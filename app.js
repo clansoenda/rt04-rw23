@@ -2640,10 +2640,11 @@
 
         const pgmHtml = d.pengumuman.length ? d.pengumuman.map(function (p) {
           return '<div style="padding:12px 0;border-bottom:1px solid #e5e7eb;">' +
-            '<div style="display:flex;justify-content:space-between;gap:8px;align-items:start;">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;align-items:start;flex-wrap:wrap;">' +
             '<div><strong>' + esc(p.judul) + '</strong> ' + (p.pinned ? '<span class="badge badge-green">Sematkan</span>' : '') + '</div>' +
-            '<div style="white-space:nowrap">' +
-            '<a href="' + esc(p.waShareUrl) + '" target="_blank" class="btn btn-secondary btn-sm">Bagikan WA</a> ' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            '<a href="' + esc(p.waShareUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Kirim WA</a>' +
+            (d.waGrupUrl ? '<button type="button" class="btn btn-primary btn-sm" onclick="kirimInfoKeGrupWa(\'pengumuman\',\'' + esc(p.id) + '\')">Kirim ke Grup RT04</button>' : '') +
             (d.bolehKelola ? '<button class="btn btn-danger btn-sm" onclick="hapusPengumuman(\'' + esc(p.id) + '\')">Hapus</button>' : '') +
             '</div></div>' +
             '<p style="margin:6px 0;color:#374151;white-space:pre-line;">' + esc(p.isi) + '</p>' +
@@ -2652,10 +2653,11 @@
 
         const agdHtml = d.agenda.length ? d.agenda.map(function (a) {
           return '<div style="padding:12px 0;border-bottom:1px solid #e5e7eb;">' +
-            '<div style="display:flex;justify-content:space-between;gap:8px;align-items:start;">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;align-items:start;flex-wrap:wrap;">' +
             '<div><strong>' + esc(a.judul) + '</strong> ' + badgeStatus(a.kategori) + '</div>' +
-            '<div style="white-space:nowrap">' +
-            '<a href="' + esc(a.waShareUrl) + '" target="_blank" class="btn btn-secondary btn-sm">Bagikan WA</a> ' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            '<a href="' + esc(a.waShareUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Kirim WA</a>' +
+            (d.waGrupUrl ? '<button type="button" class="btn btn-primary btn-sm" onclick="kirimInfoKeGrupWa(\'agenda\',\'' + esc(a.id) + '\')">Kirim ke Grup RT04</button>' : '') +
             (d.bolehKelola ? '<button class="btn btn-danger btn-sm" onclick="hapusAgenda(\'' + esc(a.id) + '\')">Hapus</button>' : '') +
             '</div></div>' +
             '<div style="font-size:12.5px;color:#14532d;font-weight:600;margin-top:4px;">' + esc(a.tanggal) + ' | ' + esc(a.waktuMulai || '-') + (a.waktuSelesai ? ' - ' + esc(a.waktuSelesai) : '') + ' WIB &bull; ' + esc(a.lokasi || '-') + '</div>' +
@@ -2679,6 +2681,45 @@
           '</div>';
       }).catch(function (err) { toast(err.message, 'error'); });
     }
+
+    window.kirimInfoKeGrupWa = function (tipe, id) {
+      const d = STATE.cache.info || {};
+      const daftar = tipe === 'pengumuman' ? (d.pengumuman || []) : (d.agenda || []);
+      const item = daftar.find(function (x) { return x.id === id; });
+      if (!item) return;
+
+      const teks = item.waShareText || '';
+      const grupUrl = d.waGrupUrl || 'https://chat.whatsapp.com/0sbDNfLkFNyFJrIWzLNMKI?mode=gi_t';
+
+      function salinTeks(str) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(str).catch(function () { });
+        } else {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = str;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch (e) { }
+        }
+      }
+
+      salinTeks(teks);
+      toast('Pesan sudah disalin! Tinggal Tempel (Paste) & Kirim di Grup WA RT04.');
+
+      const html =
+        '<div class="notice notice-green">Pesan di bawah sudah otomatis <strong>disalin ke clipboard</strong>. WhatsApp tidak mengizinkan teks otomatis masuk ke tautan grup, jadi Anda tinggal pilih salah satu cara cepat berikut:</div>' +
+        '<pre style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;font-family:inherit;font-size:12.5px;white-space:pre-wrap;margin:0 0 12px;">' + esc(teks) + '</pre>' +
+        '<div style="display:grid;gap:8px;">' +
+        '<a href="' + esc(grupUrl) + '" target="_blank" rel="noopener" class="btn btn-primary btn-block">Buka Grup WA RT04 (lalu Tempel &amp; Kirim)</a>' +
+        '<a href="' + esc(item.waShareUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Kirim via WA (Pilih Grup RT04, teks otomatis terisi)</a>' +
+        '</div>';
+      bukaModal('Kirim ke Grup WhatsApp RT04', html);
+    };
 
     window.bukaFormPengumuman = function () {
       const html = '<form onsubmit="submitPengumuman(event)">' +
