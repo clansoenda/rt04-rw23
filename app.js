@@ -316,14 +316,17 @@
       bukaModal('Menu Navigasi', html);
     };
 
-    window.bukaHalaman = function (idMenu) {
+    window.bukaHalaman = function (idMenu, dariPopState) {
       if (['surat', 'pengaduan', 'inventaris'].indexOf(idMenu) > -1) {
         toast('Menu ini sedang dinonaktifkan sementara.', 'error');
-        idMenu = 'dashboard';
+        idMenu = 'beranda';
       }
       if (idMenu === 'setorrw' && (adalahModePublik() || STATE.user.peran === 'Warga')) {
         toast('Menu Setor RW & Honor hanya untuk Admin dan Pengurus.', 'error');
-        idMenu = 'dashboard';
+        idMenu = 'beranda';
+      }
+      if (!dariPopState && STATE.menuAktif !== idMenu) {
+        try { window.history.pushState({ menu: idMenu }, ''); } catch (e) { }
       }
       STATE.menuAktif = idMenu;
       document.body.classList.toggle('mode-beranda-penuh', idMenu === 'beranda');
@@ -375,8 +378,10 @@
 
       const adminQuickHtml = adalahAdmin
         ? ('<div class="portal-admin-quick">' +
-          '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'whatsapp\')">' + ICONS.whatsapp + '<span>Pengingat WhatsApp</span></button>' +
+          '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'whatsapp\')">' + ICONS.whatsapp + '<span>Pengingat WA</span></button>' +
           '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'setorrw\')">' + ICONS.setorrw + '<span>Setor RW &amp; Honor</span></button>' +
+          '<button type="button" class="portal-admin-pill" onclick="bukaModalUbahSandi()"><span>Ubah Sandi</span></button>' +
+          '<button type="button" class="portal-admin-pill" onclick="keluarAplikasi()" style="background:rgba(185,28,28,0.65);border-color:rgba(255,255,255,0.5);"><span>Keluar (' + esc(STATE.user.nama) + ')</span></button>' +
           '</div>')
         : '';
 
@@ -416,7 +421,6 @@
       document.getElementById('page-title').textContent = 'Dashboard';
       document.getElementById('page-subtitle').textContent = 'Ringkasan data warga, kas, iuran, dan agenda';
       document.getElementById('topbar-actions').innerHTML =
-        '<button class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Beranda</button>' +
         '<button class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'dashboard\')">Muat Ulang</button>' +
         (adalahModePublik() ? '<button class="btn btn-primary btn-sm" onclick="bukaModalLogin()">Masuk Admin / Pengurus</button>' : '');
 
@@ -1477,11 +1481,11 @@
       const qrisSrc = qris.qrisImageSrc || qris.qrisUrl || '';
       const qrisBox = qrisSrc
         ? '<div class="qris-box" style="margin-top:16px;">' +
-          '<div style="font-weight:600;margin-bottom:6px;">' + esc(qris.namaMerchant || 'QRIS Resmi RT/RW') + '</div>' +
-          '<img src="' + esc(qrisSrc) + '" alt="QRIS Resmi" style="max-width:250px;">' +
-          (qris.catatan ? '<div style="font-size:12px;color:#4b5563;margin-top:6px;">' + esc(qris.catatan) + '</div>' : '') +
-          '<div style="margin-top:10px;"><a href="' + esc(qrisSrc) + '" download="QRIS-Resmi.png" class="btn btn-secondary btn-sm">Simpan Gambar QRIS</a></div>' +
-          '</div>'
+        '<div style="font-weight:600;margin-bottom:6px;">' + esc(qris.namaMerchant || 'QRIS Resmi RT/RW') + '</div>' +
+        '<img src="' + esc(qrisSrc) + '" alt="QRIS Resmi" style="max-width:250px;">' +
+        (qris.catatan ? '<div style="font-size:12px;color:#4b5563;margin-top:6px;">' + esc(qris.catatan) + '</div>' : '') +
+        '<div style="margin-top:10px;"><a href="' + esc(qrisSrc) + '" download="QRIS-Resmi.png" class="btn btn-secondary btn-sm">Simpan Gambar QRIS</a></div>' +
+        '</div>'
         : '<div class="notice notice-warn" style="margin-top:16px;">Gambar QRIS resmi belum diunggah oleh pengurus di menu Pengaturan.</div>';
 
       const wargaUnikMap = {};
@@ -3429,6 +3433,14 @@
           '<span style="font-size:11px">' + esc(info.catatanHukum) + '</span></div>';
       }).catch(function (err) { out.innerHTML = '<span style="color:#b91c1c">' + esc(err.message) + '</span>'; });
     };
+
+    // Dukungan tombol Back HP / browser agar kembali ke Beranda
+    window.addEventListener('popstate', function (ev) {
+      const target = (ev && ev.state && ev.state.menu) ? ev.state.menu : 'beranda';
+      if (STATE.menuAktif !== target) {
+        bukaHalaman(target, true);
+      }
+    });
 
     // Inisialisasi: langsung render navigasi agar sidebar tidak pernah kosong,
     // lalu pulihkan sesi Admin jika ada token atau langsung buka Dashboard Publik.
