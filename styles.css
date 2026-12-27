@@ -134,6 +134,7 @@
   .main-area {
     flex: 1;
     margin-left: 0;
+    padding-bottom: 72px;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -187,10 +188,42 @@
     margin: 0 auto;
   }
 
-  /* Bottom Navigation (dinonaktifkan; navigasi lewat Beranda & tombol Back) */
+  /* Bottom Navigation dinonaktifkan; diganti tombol Kembali ke Beranda di bawah tengah */
   .bottom-nav {
     display: none !important;
   }
+  .floating-back-wrap {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 14px;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 55;
+    padding: 0 16px;
+  }
+  .btn-floating-back {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--hijau-utama);
+    color: #ffffff;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    border-radius: 999px;
+    padding: 10px 22px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(20, 83, 45, 0.35);
+    transition: transform 0.14s ease, background 0.14s ease;
+  }
+  .btn-floating-back:hover {
+    background: var(--hijau-hover);
+    transform: translateY(-1px);
+  }
+  .btn-floating-back svg { width: 18px; height: 18px; }
   .bottom-nav-btn {
     flex: 1;
     border: none;
@@ -633,7 +666,8 @@
   /* Portal Beranda (Home Screen RT 04 RW 23 — tampil penuh tanpa sidebar/topbar/bottom-nav) */
   body.mode-beranda-penuh .sidebar,
   body.mode-beranda-penuh .topbar,
-  body.mode-beranda-penuh .bottom-nav {
+  body.mode-beranda-penuh .bottom-nav,
+  body.mode-beranda-penuh .floating-back-wrap {
     display: none !important;
   }
   body.mode-beranda-penuh .main-area {
@@ -785,7 +819,7 @@
   }
   @media (max-width: 768px) {
     .sidebar { display: none !important; }
-    .main-area { margin-left: 0; padding-bottom: 16px; }
+    .main-area { margin-left: 0; padding-bottom: 76px; }
     .bottom-nav { display: none !important; }
     .topbar { padding: 10px 14px; }
     .content { padding: 14px 12px 24px; }
