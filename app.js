@@ -549,7 +549,7 @@
             const kosong = k.statusAktif === 'Rumah Kosong';
             const klikNama = kosong
               ? ''
-              : (' — <button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:underline;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
+              : (' — <button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
             return '<div class="m-card">' +
               '<div class="m-card-top">' +
               '<div><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') + klikNama + '</div>' +
@@ -565,7 +565,7 @@
               const kosong = k.statusAktif === 'Rumah Kosong';
               const namaBtn = kosong
                 ? badgeStatus('Rumah Kosong')
-                : ('<button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:underline;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
+                : ('<button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
               return '<tr>' +
                 '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
                 '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
@@ -654,7 +654,7 @@
               return '<tr>' +
                 '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
                 '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
-                '<td><button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:underline;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button></td>' +
+                '<td><button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button></td>' +
                 '<td style="min-width:210px">' + renderKkDanNik(k) + '</td>' +
                 '<td>' + esc(k.alamat || '-') + '<br><span style="font-size:11.5px;color:#6b7280">RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</span></td>' +
                 '<td>' + esc(k.noWa || '-') + '</td>' +
@@ -2234,15 +2234,22 @@
     };
 
     // ============================================================
-    // MODUL 5 — KAS RT/RW
+    // MODUL 5 — KAS RT/RW (TERINTEGRASI RINGKASAN DASHBOARD)
     // ============================================================
     let kasFilter = { mode: 'bulanan', periode: periodeIni(), tahun: String(new Date().getFullYear()) };
     function muatKas() {
       document.getElementById('page-title').textContent = 'Kas RT/RW';
-      document.getElementById('page-subtitle').textContent = 'Pembukuan pemasukan, pengeluaran, saldo awal/akhir, dan laporan transparan';
+      document.getElementById('page-subtitle').textContent = 'Ringkasan keuangan, grafik kas, iuran, dan buku kas transparan';
 
-      api('kas.laporan', kasFilter).then(function (d) {
+      Promise.all([
+        api('kas.laporan', kasFilter),
+        api('dashboard.ringkasan', {})
+      ]).then(function (results) {
+        const d = results[0];
+        const dash = results[1] || {};
+        const r = dash.ringkasan || {};
         STATE.cache.kas = d;
+
         let actions = '<button class="btn btn-secondary btn-sm" onclick="eksporKasExcel()">Ekspor Excel / Sheets</button>' +
           '<button class="btn btn-secondary btn-sm" onclick="eksporKasPdf()">Cetak / PDF</button>';
         if (d.bolehCatat) {
@@ -2266,41 +2273,85 @@
         const klikRwKas = bolehSetorRw ? ' clickable" onclick="bukaHalaman(\'setorrw\')"' : '"';
 
         const summary = '<div class="kpi-row-single">' +
-          '<div class="kpi-card kpi-blue clickable" onclick="' + (d.bolehCatat ? 'bukaModalKasUangLama()' : 'pilihFilterKasCepat(\'\')') + '"><div class="kpi-head"><span>Kas uang lama</span></div><div class="kpi-body"><div class="kpi-meta">Saldo bawaan</div><div class="kpi-value">' + rupiah(d.kasUangLama || 0) + '</div></div></div>' +
-          '<div class="kpi-card kpi-green clickable" onclick="pilihFilterKasCepat(\'Pemasukan\')"><div class="kpi-head"><span>Total pemasukan</span></div><div class="kpi-body"><div class="kpi-meta">Periode ' + esc(d.periode) + '</div><div class="kpi-value">' + rupiah(d.totalPemasukan) + '</div></div></div>' +
-          '<div class="kpi-card kpi-red clickable" onclick="pilihFilterKasCepat(\'Pengeluaran\')"><div class="kpi-head"><span>Total pengeluaran</span></div><div class="kpi-body"><div class="kpi-meta">Periode ' + esc(d.periode) + '</div><div class="kpi-value">' + rupiah(d.totalPengeluaran) + '</div></div></div>' +
-          '<div class="kpi-card kpi-amber' + klikRwKas + '><div class="kpi-head"><span>Setor ke RW</span><span class="kpi-pill">' + (d.jumlahRumahLunas || 0) + '</span></div><div class="kpi-body"><div class="kpi-meta">Setor RW</div><div class="kpi-value">' + rupiah(d.setorRw || 0) + '</div></div></div>' +
-          '<div class="kpi-card kpi-red' + klikRwKas + '><div class="kpi-head"><span>Honor penagih</span><span class="kpi-pill">' + (d.jumlahRumahLunas || 0) + '</span></div><div class="kpi-body"><div class="kpi-meta">Honor penagih</div><div class="kpi-value">' + rupiah(d.honorPenagih || 0) + '</div></div></div>' +
-          '<div class="kpi-card kpi-blue clickable" onclick="pilihFilterKasCepat(\'\')"><div class="kpi-head"><span>Total saldo kas</span></div><div class="kpi-body"><div class="kpi-meta">Saldo bersih</div><div class="kpi-value">' + rupiah(d.saldoKasBersih !== undefined ? d.saldoKasBersih : d.saldoAkhir) + '</div></div></div>' +
+          '<div class="kpi-card kpi-blue clickable" onclick="' + (d.bolehCatat ? 'bukaModalKasUangLama()' : 'pilihFilterKasCepat(\'\')') + '"><div class="kpi-head"><span>Kas uang lama</span></div><div class="kpi-body"><div class="kpi-value">' + rupiah(d.kasUangLama || 0) + '</div></div></div>' +
+          '<div class="kpi-card kpi-green clickable" onclick="pilihFilterKasCepat(\'Pemasukan\')"><div class="kpi-head"><span>Total pemasukan</span></div><div class="kpi-body"><div class="kpi-value">' + rupiah(d.totalPemasukan) + '</div></div></div>' +
+          '<div class="kpi-card kpi-red clickable" onclick="pilihFilterKasCepat(\'Pengeluaran\')"><div class="kpi-head"><span>Total pengeluaran</span></div><div class="kpi-body"><div class="kpi-value">' + rupiah(d.totalPengeluaran) + '</div></div></div>' +
+          '<div class="kpi-card kpi-amber' + klikRwKas + '><div class="kpi-head"><span>Setor ke RW</span><span class="kpi-pill">' + (d.jumlahRumahLunas || 0) + '</span></div><div class="kpi-body"><div class="kpi-value">' + rupiah(d.setorRw || 0) + '</div></div></div>' +
+          '<div class="kpi-card kpi-red' + klikRwKas + '><div class="kpi-head"><span>Honor penagih</span><span class="kpi-pill">' + (d.jumlahRumahLunas || 0) + '</span></div><div class="kpi-body"><div class="kpi-value">' + rupiah(d.honorPenagih || 0) + '</div></div></div>' +
+          '<div class="kpi-card kpi-blue clickable" onclick="pilihFilterKasCepat(\'\')"><div class="kpi-head"><span>Total saldo kas</span></div><div class="kpi-body"><div class="kpi-value">' + rupiah(d.saldoKasBersih !== undefined ? d.saldoKasBersih : d.saldoAkhir) + '</div></div></div>' +
           '</div>';
+
+        // Ringkasan cepat dari Dashboard (Rumah Aktif, Warga, Tunggakan, Grafik 6 Bulan, Progres Iuran)
+        const grafikData = dash.grafikKas || [];
+        const maxKas = Math.max(1, ...grafikData.map(function (g) { return Math.max(g.pemasukan || 0, g.pengeluaran || 0); }));
+        const grafikKasHtml = grafikData.map(function (g) {
+          const hIn = Math.max(2, Math.round(((g.pemasukan || 0) / maxKas) * 100));
+          const hOut = Math.max(2, Math.round(((g.pengeluaran || 0) / maxKas) * 100));
+          return '<div class="chart-col">' +
+            '<div class="chart-pair">' +
+            '<div class="bar-in" style="height:' + hIn + 'px" title="Masuk: ' + rupiah(g.pemasukan) + '"></div>' +
+            '<div class="bar-out" style="height:' + hOut + 'px" title="Keluar: ' + rupiah(g.pengeluaran) + '"></div>' +
+            '</div>' +
+            '<div class="chart-lbl">' + esc(g.label) + '</div></div>';
+        }).join('');
+
+        const totalIuran = Math.max(1, (r.iuranLunas || 0) + (r.iuranSebagian || 0) + (r.iuranBelumBayar || 0) + (r.iuranMenunggak || 0));
+        const persenLunas = Math.round(((r.iuranLunas || 0) / totalIuran) * 100);
+
+        const infoLingkunganHtml =
+          '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px;">' +
+          '<div onclick="bukaHalaman(\'warga\')" style="cursor:pointer;background:#edf6f0;border:1px solid #cce3d4;border-radius:8px;padding:8px 10px;">' +
+          '<div style="font-size:11px;color:#4b5563;">Rumah aktif</div>' +
+          '<div style="font-size:15px;font-weight:700;color:#14532d;">' + (r.jumlahKk || 0) + ' / ' + (r.targetTotalRumah || 97) + '</div>' +
+          '</div>' +
+          '<div onclick="bukaHalaman(\'warga\')" style="cursor:pointer;background:#eff6ff;border:1px solid #dbeafe;border-radius:8px;padding:8px 10px;">' +
+          '<div style="font-size:11px;color:#4b5563;">Warga aktif</div>' +
+          '<div style="font-size:15px;font-weight:700;color:#1d4ed8;">' + (r.jumlahWarga || 0) + ' Orang</div>' +
+          '</div>' +
+          '<div onclick="bukaIuranDenganFilter(\'Menunggak\')" style="cursor:pointer;background:#fdf0f0;border:1px solid #f6dada;border-radius:8px;padding:8px 10px;">' +
+          '<div style="font-size:11px;color:#4b5563;">Tunggakan (' + (r.iuranMenunggak || 0) + ')</div>' +
+          '<div style="font-size:15px;font-weight:700;color:#b91c1c;">' + rupiah(r.totalTunggakanNominal || 0) + '</div>' +
+          '</div>' +
+          '</div>' +
+          '<div style="margin-bottom:12px;">' +
+          '<div style="display:flex;justify-content:space-between;font-size:12px;color:#4b5563;margin-bottom:4px;"><span>Progres Pelunasan Iuran</span><strong>' + persenLunas + '%</strong></div>' +
+          '<div style="height:8px;background:#e5e7eb;border-radius:999px;overflow:hidden;"><div style="width:' + persenLunas + '%;height:100%;background:#14532d;"></div></div>' +
+          '</div>' +
+          '<div class="chart-bars" style="height:125px;">' + grafikKasHtml + '</div>' +
+          '<div class="chart-legend"><span><span class="dot" style="background:#14532d"></span>Pemasukan</span><span><span class="dot" style="background:#9ca3af"></span>Pengeluaran</span></div>';
 
         const rincianMasuk = (d.rekapKategori || []).filter(function (k) { return k.jenis === 'Pemasukan'; });
         const rincianKeluar = (d.rekapKategori || []).filter(function (k) { return k.jenis === 'Pengeluaran'; });
 
         const listMasukHtml = rincianMasuk.length
           ? rincianMasuk.map(function (k) {
-            return '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
-              '<span><strong>' + esc(k.kategori) + '</strong> <span style="color:#6b7280;font-size:12px;">(' + k.jumlahTransaksi + ' transaksi)</span></span>' +
+            return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
+              '<span><strong>' + esc(k.kategori) + '</strong> <span style="color:#6b7280;font-size:12px;">(' + k.jumlahTransaksi + 'x)</span></span>' +
               '<strong style="color:#14532d;">+' + rupiah(k.total) + '</strong></div>';
           }).join('')
-          : '<div style="color:#6b7280;font-size:13px;padding:6px 0;">Belum ada pemasukan pada periode ini.</div>';
+          : '<div style="color:#6b7280;font-size:12.5px;padding:4px 0;">Belum ada pemasukan pada periode ini.</div>';
 
         const listKeluarItems = rincianKeluar.map(function (k) {
-          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
-            '<span><strong>' + esc(k.kategori) + '</strong> <span style="color:#6b7280;font-size:12px;">(' + k.jumlahTransaksi + ' transaksi)</span></span>' +
+          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
+            '<span><strong>' + esc(k.kategori) + '</strong> <span style="color:#6b7280;font-size:12px;">(' + k.jumlahTransaksi + 'x)</span></span>' +
             '<strong style="color:#b91c1c;">-' + rupiah(k.total) + '</strong></div>';
         }).join('') +
-          '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
-          '<span><strong>Setor ke RW</strong> <span style="color:#6b7280;font-size:12px;">(' + rupiah(d.tarifSetorRw || 18500) + ' &times; ' + (d.jumlahRumahLunas || 0) + ' rumah)</span></span>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
+          '<span><strong>Setor ke RW</strong> <span style="color:#6b7280;font-size:12px;">(' + (d.jumlahRumahLunas || 0) + ' rmh)</span></span>' +
           '<strong style="color:#b91c1c;">-' + rupiah(d.setorRw || 0) + '</strong></div>' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">' +
-          '<span><strong>Honor Penagih</strong> <span style="color:#6b7280;font-size:12px;">(' + rupiah(d.tarifHonorPenagih || 1500) + ' &times; ' + (d.jumlahRumahLunas || 0) + ' rumah)</span></span>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:13px;">' +
+          '<span><strong>Honor Penagih</strong> <span style="color:#6b7280;font-size:12px;">(' + (d.jumlahRumahLunas || 0) + ' rmh)</span></span>' +
           '<strong style="color:#b91c1c;">-' + rupiah(d.honorPenagih || 0) + '</strong></div>';
 
         const totalKeluarDanPotongan = (d.totalPengeluaran || 0) + (d.setorRw || 0) + (d.honorPenagih || 0);
         const rincianCard = '<div class="grid-2">' +
-          '<div class="card" style="margin-bottom:0;"><div class="card-header"><h3 class="card-title">Rincian Pemasukan</h3><strong style="color:#14532d;font-size:14px;">' + rupiah(d.totalPemasukan) + '</strong></div>' + listMasukHtml + '</div>' +
-          '<div class="card" style="margin-bottom:0;"><div class="card-header"><h3 class="card-title">Rincian Pengeluaran, Setor RW &amp; Honor</h3><strong style="color:#b91c1c;font-size:14px;">-' + rupiah(totalKeluarDanPotongan) + '</strong></div>' + listKeluarItems + '</div>' +
+          '<div class="card" style="margin-bottom:0;"><div class="card-header"><h3 class="card-title">Ringkasan Lingkungan &amp; Grafik Kas</h3></div>' + infoLingkunganHtml + '</div>' +
+          '<div class="card" style="margin-bottom:0;">' +
+          '<div class="card-header" style="margin-bottom:6px;"><h3 class="card-title">Rincian Pemasukan</h3><strong style="color:#14532d;font-size:13.5px;">+' + rupiah(d.totalPemasukan) + '</strong></div>' +
+          listMasukHtml +
+          '<div class="card-header" style="margin:14px 0 6px;padding-top:10px;border-top:1px solid #e5e7eb;"><h3 class="card-title">Pengeluaran, Setor RW &amp; Honor</h3><strong style="color:#b91c1c;font-size:13.5px;">-' + rupiah(totalKeluarDanPotongan) + '</strong></div>' +
+          listKeluarItems +
+          '</div>' +
           '</div>';
 
         const rows = d.transaksi.map(function (t) {
@@ -2751,15 +2802,17 @@
             '<button class="btn btn-secondary btn-sm" onclick="bukaFormAgenda()">+ Agenda</button>';
         }
 
+        const bolehKirimWa = Boolean(d.bolehKirimWa || d.bolehKelola);
+
         const pgmHtml = d.pengumuman.length ? d.pengumuman.map(function (p) {
           return '<div style="padding:12px 0;border-bottom:1px solid #e5e7eb;">' +
             '<div style="display:flex;justify-content:space-between;gap:8px;align-items:start;flex-wrap:wrap;">' +
             '<div><strong>' + esc(p.judul) + '</strong> ' + (p.pinned ? '<span class="badge badge-green">Sematkan</span>' : '') + '</div>' +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            '<a href="' + esc(p.waShareUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Kirim WA</a>' +
-            (d.waGrupUrl ? '<button type="button" class="btn btn-primary btn-sm" onclick="kirimInfoKeGrupWa(\'pengumuman\',\'' + esc(p.id) + '\')">Kirim ke Grup RT04</button>' : '') +
-            (d.bolehKelola ? '<button class="btn btn-danger btn-sm" onclick="hapusPengumuman(\'' + esc(p.id) + '\')">Hapus</button>' : '') +
-            '</div></div>' +
+            (bolehKirimWa || d.bolehKelola ? ('<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              (bolehKirimWa ? '<a href="' + esc(p.waShareUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Kirim WA</a>' : '') +
+              (bolehKirimWa && d.waGrupUrl ? '<button type="button" class="btn btn-primary btn-sm" onclick="kirimInfoKeGrupWa(\'pengumuman\',\'' + esc(p.id) + '\')">Kirim ke Grup RT04</button>' : '') +
+              (d.bolehKelola ? '<button class="btn btn-danger btn-sm" onclick="hapusPengumuman(\'' + esc(p.id) + '\')">Hapus</button>' : '') +
+              '</div>') : '') + '</div>' +
             '<p style="margin:6px 0;color:#374151;white-space:pre-line;">' + esc(p.isi) + '</p>' +
             '<div style="font-size:11.5px;color:#6b7280">Oleh ' + esc(p.dibuatOleh) + ' &bull; ' + esc(String(p.dibuatPada || '').substring(0, 10)) + '</div></div>';
         }).join('') : '<div style="color:#6b7280">Belum ada pengumuman.</div>';
@@ -2768,11 +2821,11 @@
           return '<div style="padding:12px 0;border-bottom:1px solid #e5e7eb;">' +
             '<div style="display:flex;justify-content:space-between;gap:8px;align-items:start;flex-wrap:wrap;">' +
             '<div><strong>' + esc(a.judul) + '</strong> ' + badgeStatus(a.kategori) + '</div>' +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            '<a href="' + esc(a.waShareUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Kirim WA</a>' +
-            (d.waGrupUrl ? '<button type="button" class="btn btn-primary btn-sm" onclick="kirimInfoKeGrupWa(\'agenda\',\'' + esc(a.id) + '\')">Kirim ke Grup RT04</button>' : '') +
-            (d.bolehKelola ? '<button class="btn btn-danger btn-sm" onclick="hapusAgenda(\'' + esc(a.id) + '\')">Hapus</button>' : '') +
-            '</div></div>' +
+            (bolehKirimWa || d.bolehKelola ? ('<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              (bolehKirimWa ? '<a href="' + esc(a.waShareUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Kirim WA</a>' : '') +
+              (bolehKirimWa && d.waGrupUrl ? '<button type="button" class="btn btn-primary btn-sm" onclick="kirimInfoKeGrupWa(\'agenda\',\'' + esc(a.id) + '\')">Kirim ke Grup RT04</button>' : '') +
+              (d.bolehKelola ? '<button class="btn btn-danger btn-sm" onclick="hapusAgenda(\'' + esc(a.id) + '\')">Hapus</button>' : '') +
+              '</div>') : '') + '</div>' +
             '<div style="font-size:12.5px;color:#14532d;font-weight:600;margin-top:4px;">' + esc(a.tanggal) + ' | ' + esc(a.waktuMulai || '-') + (a.waktuSelesai ? ' - ' + esc(a.waktuSelesai) : '') + ' WIB &bull; ' + esc(a.lokasi || '-') + '</div>' +
             (a.deskripsi ? '<p style="margin:4px 0 0;color:#4b5563;">' + esc(a.deskripsi) + '</p>' : '') + '</div>';
         }).join('') : '<div style="color:#6b7280">Belum ada agenda terjadwal.</div>';
