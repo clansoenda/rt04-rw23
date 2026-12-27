@@ -549,7 +549,7 @@
             const kosong = k.statusAktif === 'Rumah Kosong';
             const klikNama = kosong
               ? ''
-              : (' — <button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
+              : (' — <button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:underline;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
             return '<div class="m-card">' +
               '<div class="m-card-top">' +
               '<div><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') + klikNama + '</div>' +
@@ -565,7 +565,7 @@
               const kosong = k.statusAktif === 'Rumah Kosong';
               const namaBtn = kosong
                 ? badgeStatus('Rumah Kosong')
-                : ('<button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
+                : ('<button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:underline;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
               return '<tr>' +
                 '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
                 '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
@@ -654,7 +654,7 @@
               return '<tr>' +
                 '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
                 '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
-                '<td><button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button></td>' +
+                '<td><button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:underline;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button></td>' +
                 '<td style="min-width:210px">' + renderKkDanNik(k) + '</td>' +
                 '<td>' + esc(k.alamat || '-') + '<br><span style="font-size:11.5px;color:#6b7280">RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</span></td>' +
                 '<td>' + esc(k.noWa || '-') + '</td>' +

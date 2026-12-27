@@ -823,8 +823,10 @@
     .bottom-nav { display: none !important; }
     .topbar { padding: 10px 14px; }
     .content { padding: 14px 12px 24px; }
-    body.mode-beranda-penuh .content { padding: 8px !important; }
-    body.mode-beranda-penuh .portal-home { max-width: 100%; border-radius: 14px; }
+    body.mode-beranda-penuh .main-area { justify-content: flex-start; align-items: stretch; background: #15803d; }
+    body.mode-beranda-penuh .content { padding: 0 !important; flex: 1; display: flex; flex-direction: column; }
+    body.mode-beranda-penuh .portal-home { max-width: 100%; width: 100%; border-radius: 0; border: none; flex: 1; display: flex; flex-direction: column; }
+    body.mode-beranda-penuh .portal-footer-banner { flex: 1; display: flex; align-items: center; justify-content: center; }
     .form-row { grid-template-columns: 1fr; }
     .toast { bottom: 20px; left: 12px; right: 12px; max-width: none; }
     .desktop-only { display: none !important; }
