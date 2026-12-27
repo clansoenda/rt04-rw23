@@ -15,12 +15,13 @@
       token: ambilTokenAman(),
       user: { id: 'PUBLIK', nama: 'Warga / Publik', peran: 'Publik', rt: '', rw: '' },
       identitas: window.INITIAL_IDENTITAS || {},
-      menuAktif: 'dashboard',
+      menuAktif: 'beranda',
       cache: {}
     };
 
     // Ikon SVG konsisten
     const ICONS = {
+      beranda: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>',
       dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
       warga: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
       iuran: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
@@ -236,6 +237,7 @@
       const adalahPublik = !peran || peran === 'Publik';
       const publikAtauWarga = adalahPublik || peran === 'Warga';
       const menu = [
+        { id: 'beranda', label: 'Beranda', icon: ICONS.beranda },
         { id: 'dashboard', label: 'Dashboard', icon: ICONS.dashboard },
         { id: 'warga', label: peran === 'Warga' ? 'Data Keluarga' : 'Data Warga', icon: ICONS.warga },
         { id: 'iuran', label: 'Iuran & QRIS', icon: ICONS.iuran }
@@ -330,6 +332,7 @@
       document.getElementById('main-content').innerHTML = '<div class="card">Memuat data...</div>';
 
       switch (idMenu) {
+        case 'beranda': muatBeranda(); break;
         case 'dashboard': muatDashboard(); break;
         case 'warga': muatWarga(); break;
         case 'iuran': muatIuran(); break;
@@ -343,6 +346,68 @@
         case 'pengaturan': muatPengaturan(); break;
       }
     };
+
+    // ============================================================
+    // BERANDA PORTAL DIGITAL RT 04 RW 23
+    // ============================================================
+    function muatBeranda() {
+      const rtTxt = String(STATE.identitas.namaRt || 'RT 04').trim();
+      const rwTxt = String(STATE.identitas.namaRw || 'RW 23').trim();
+      document.getElementById('page-title').textContent = 'Beranda';
+      document.getElementById('page-subtitle').textContent = 'Portal Digital ' + rtTxt + ' ' + rwTxt + ' — Rindang Garden';
+      document.getElementById('topbar-actions').innerHTML = adalahModePublik()
+        ? '<button class="btn btn-primary btn-sm" onclick="bukaModalLogin()">Masuk Admin / Pengurus</button>'
+        : '';
+
+      const heroUrl = window.GAS_API_URL
+        ? './hero-rt04.jpg'
+        : 'https://clansoenda.github.io/rt04-rw23/hero-rt04.jpg';
+      const adalahAdmin = !adalahModePublik() && STATE.user.peran !== 'Warga';
+      const aksiPengaturan = adalahAdmin ? "bukaHalaman('pengaturan')" : 'bukaModalLogin()';
+
+      const ikonPilar = {
+        kebersamaan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 11c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3z"/><path d="M8 11c1.66 0 3-1.34 3-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3z"/><path d="M2 19v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1"/><path d="M14 14h4a4 4 0 0 1 4 4v1"/></svg>',
+        keamanan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>',
+        lingkungan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>',
+        sampah: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 19 3 15 7 11"/><path d="M3 15h10a4 4 0 0 0 4-4V5"/><polyline points="17 5 21 9 17 13"/></svg>',
+        gotong: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+      };
+
+      const adminQuickHtml = adalahAdmin
+        ? ('<div class="portal-admin-quick">' +
+          '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'whatsapp\')">' + ICONS.whatsapp + '<span>Pengingat WhatsApp</span></button>' +
+          '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'setorrw\')">' + ICONS.setorrw + '<span>Setor RW &amp; Honor</span></button>' +
+          '</div>')
+        : '';
+
+      const html =
+        '<div class="portal-home">' +
+        '<div class="portal-hero-wrap">' +
+        '<img src="' + esc(heroUrl) + '" alt="Portal Digital RT 04 RW 23 Rindang Garden" class="portal-hero-img">' +
+        '</div>' +
+        '<div class="portal-menu-section">' +
+        '<div class="portal-menu-grid">' +
+        '<button type="button" class="portal-tile portal-tile-blue" onclick="bukaHalaman(\'dashboard\')">' + ICONS.beranda + '<span class="portal-tile-lbl">Dashboard</span></button>' +
+        '<button type="button" class="portal-tile portal-tile-green" onclick="bukaHalaman(\'warga\')">' + ICONS.warga + '<span class="portal-tile-lbl">Data Warga</span></button>' +
+        '<button type="button" class="portal-tile portal-tile-purple" onclick="bukaHalaman(\'iuran\')">' + ICONS.iuran + '<span class="portal-tile-lbl">Iuran &amp; QRIS</span></button>' +
+        '<button type="button" class="portal-tile portal-tile-orange" onclick="bukaHalaman(\'informasi\')">' + ICONS.informasi + '<span class="portal-tile-lbl">Informasi</span></button>' +
+        '<button type="button" class="portal-tile portal-tile-cyan" onclick="bukaHalaman(\'kas\')">' + ICONS.kas + '<span class="portal-tile-lbl">Kas RT/RW</span></button>' +
+        '<button type="button" class="portal-tile portal-tile-navy" onclick="' + aksiPengaturan + '">' + ICONS.pengaturan + '<span class="portal-tile-lbl">Pengaturan</span></button>' +
+        '</div>' +
+        adminQuickHtml +
+        '</div>' +
+        '<div class="portal-pillars">' +
+        '<div class="portal-pillar-item">' + ikonPilar.kebersamaan + '<span>Kebersamaan Warga</span></div>' +
+        '<div class="portal-pillar-item">' + ikonPilar.keamanan + '<span>Keamanan Lingkungan</span></div>' +
+        '<div class="portal-pillar-item">' + ikonPilar.lingkungan + '<span>Lingkungan Asri &amp; Hijau</span></div>' +
+        '<div class="portal-pillar-item">' + ikonPilar.sampah + '<span>Pengelolaan Sampah</span></div>' +
+        '<div class="portal-pillar-item">' + ikonPilar.gotong + '<span>Gotong Royong Bersama</span></div>' +
+        '</div>' +
+        '<div class="portal-footer-banner">Bersama Membangun Lingkungan Digital,<br>Menuju RT yang Maju dan Sejahtera</div>' +
+        '</div>';
+
+      document.getElementById('main-content').innerHTML = html;
+    }
 
     // ============================================================
     // MODUL 1 — DASHBOARD
@@ -3337,12 +3402,12 @@
       STATE.user = { id: 'PUBLIK', nama: 'Warga / Publik', peran: 'Publik', rt: '', rw: '' };
       simpanTokenAman('');
       if (!tanpaPanggilApi) toast('Anda kembali ke mode Warga / Publik.');
-      bukaHalaman('dashboard');
+      bukaHalaman('beranda');
     };
 
     function masukKeAplikasi(pengguna) {
       STATE.user = pengguna;
-      bukaHalaman('dashboard');
+      bukaHalaman('beranda');
     }
 
     window.periksaKodeSuratPublik = function () {
