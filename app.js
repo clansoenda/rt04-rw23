@@ -365,16 +365,11 @@
       const heroUrl = window.GAS_API_URL
         ? './hero-rt04.jpg'
         : 'https://clansoenda.github.io/rt04-rw23/hero-rt04.jpg';
+      const footerUrl = window.GAS_API_URL
+        ? './footer-rt04.jpg'
+        : 'https://clansoenda.github.io/rt04-rw23/footer-rt04.jpg';
       const adalahAdmin = !adalahModePublik() && STATE.user.peran !== 'Warga';
       const aksiPengaturan = adalahAdmin ? "bukaHalaman('pengaturan')" : 'bukaModalLogin()';
-
-      const ikonPilar = {
-        kebersamaan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 11c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3z"/><path d="M8 11c1.66 0 3-1.34 3-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3z"/><path d="M2 19v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1"/><path d="M14 14h4a4 4 0 0 1 4 4v1"/></svg>',
-        keamanan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>',
-        lingkungan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>',
-        sampah: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 19 3 15 7 11"/><path d="M3 15h10a4 4 0 0 0 4-4V5"/><polyline points="17 5 21 9 17 13"/></svg>',
-        gotong: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
-      };
 
       const adminQuickHtml = adalahAdmin
         ? ('<div class="portal-admin-quick">' +
@@ -401,14 +396,9 @@
         '</div>' +
         adminQuickHtml +
         '</div>' +
-        '<div class="portal-pillars">' +
-        '<div class="portal-pillar-item">' + ikonPilar.kebersamaan + '<span>Kebersamaan Warga</span></div>' +
-        '<div class="portal-pillar-item">' + ikonPilar.keamanan + '<span>Keamanan Lingkungan</span></div>' +
-        '<div class="portal-pillar-item">' + ikonPilar.lingkungan + '<span>Lingkungan Asri &amp; Hijau</span></div>' +
-        '<div class="portal-pillar-item">' + ikonPilar.sampah + '<span>Pengelolaan Sampah</span></div>' +
-        '<div class="portal-pillar-item">' + ikonPilar.gotong + '<span>Gotong Royong Bersama</span></div>' +
+        '<div class="portal-footer-img-wrap">' +
+        '<img src="' + esc(footerUrl) + '" alt="Bersama Membangun Lingkungan Digital, Menuju RT yang Maju dan Sejahtera" class="portal-footer-img">' +
         '</div>' +
-        '<div class="portal-footer-banner">Bersama Membangun Lingkungan Digital,<br>Menuju RT yang Maju dan Sejahtera</div>' +
         '</div>';
 
       document.getElementById('main-content').innerHTML = html;
