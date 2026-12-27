@@ -547,10 +547,13 @@
 
           const mobilePublikCards = d.keluarga.map(function (k) {
             const kosong = k.statusAktif === 'Rumah Kosong';
+            const klikNama = kosong
+              ? ''
+              : (' — <button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:underline;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
             return '<div class="m-card">' +
               '<div class="m-card-top">' +
-              '<div><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') + (kosong ? '' : (' — ' + esc(k.kepalaKeluarga))) + '</div>' +
-              '<div class="m-card-sub">' + esc(k.alamat || '-') + (k.rt || k.rw ? (' &bull; RT ' + esc(k.rt) + '/RW ' + esc(k.rw)) : '') + '</div></div>' +
+              '<div><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') + klikNama + '</div>' +
+              '<div class="m-card-sub">' + esc(k.alamat || '-') + (k.rt || k.rw ? (' &bull; RT ' + esc(k.rt) + '/RW ' + esc(k.rw)) : '') + (kosong ? '' : ' &bull; <em>Ketuk nama untuk lihat anggota</em>') + '</div></div>' +
               (kosong ? badgeStatus('Rumah Kosong') : '') +
               '</div></div>';
           }).join('');
@@ -560,10 +563,13 @@
             '</tr></thead><tbody>' +
             (d.keluarga.length ? d.keluarga.map(function (k) {
               const kosong = k.statusAktif === 'Rumah Kosong';
+              const namaBtn = kosong
+                ? badgeStatus('Rumah Kosong')
+                : ('<button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:underline;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
               return '<tr>' +
                 '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
                 '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
-                '<td>' + (kosong ? badgeStatus('Rumah Kosong') : ('<strong>' + esc(k.kepalaKeluarga) + '</strong>')) + '</td>' +
+                '<td>' + namaBtn + '</td>' +
                 '<td>' + esc(k.alamat || '-') + (k.rt || k.rw ? ('<br><span style="font-size:11.5px;color:#6b7280">RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</span>') : '') + '</td>' +
                 '</tr>';
             }).join('') : '<tr><td colspan="4" style="text-align:center;color:#6b7280">Belum ada data warga.</td></tr>') +
@@ -648,7 +654,7 @@
               return '<tr>' +
                 '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
                 '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
-                '<td><strong>' + esc(k.kepalaKeluarga) + '</strong></td>' +
+                '<td><button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:underline;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button></td>' +
                 '<td style="min-width:210px">' + renderKkDanNik(k) + '</td>' +
                 '<td>' + esc(k.alamat || '-') + '<br><span style="font-size:11.5px;color:#6b7280">RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</span></td>' +
                 '<td>' + esc(k.noWa || '-') + '</td>' +
@@ -722,6 +728,43 @@
     }
 
     window.gantiTabWarga = function (tab) { wargaTab = tab; terapkanFilterWarga(); };
+
+    window.bukaDetailAnggotaKeluarga = function (idKk) {
+      const d = STATE.cache.warga || {};
+      const kk = (d.keluarga || []).find(function (k) { return String(k.id) === String(idKk); });
+      if (!kk) return;
+
+      const labelRumah = (kk.blok ? ('Blok ' + kk.blok + ' • ') : '') + 'No. ' + (kk.noRumah || '-');
+      const anggota = d.modePublik
+        ? (kk.anggota || [])
+        : (d.warga || []).filter(function (w) { return String(w.idKeluarga) === String(kk.id); });
+
+      const headerInfo =
+        '<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;margin-bottom:12px;">' +
+        '<div style="font-weight:700;font-size:14px;color:#111827;">' + esc(labelRumah) + ' — ' + esc(kk.kepalaKeluarga) + '</div>' +
+        '<div style="font-size:12px;color:#4b5563;margin-top:2px;">' + esc(kk.alamat || '-') + (kk.rt || kk.rw ? (' &bull; RT ' + esc(kk.rt) + '/RW ' + esc(kk.rw)) : '') + '</div>' +
+        (!d.modePublik && kk.noKk ? ('<div style="font-size:12px;color:#14532d;margin-top:4px;font-weight:600;">No KK: ' + esc(kk.noKk) + '</div>') : '') +
+        '</div>';
+
+      const listHtml = anggota.length
+        ? anggota.map(function (a, i) {
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:6px;background:#fff;">' +
+            '<div>' +
+            '<div style="font-weight:600;font-size:13.5px;color:#111827;">' + (i + 1) + '. ' + esc(a.nama) + '</div>' +
+            (!d.modePublik
+              ? ('<div style="font-size:12px;color:#4b5563;margin-top:2px;">NIK: ' + esc(a.nik || '-') +
+                (a.jenisKelamin ? (' &bull; ' + esc(a.jenisKelamin)) : '') +
+                (a.usia !== null && a.usia !== undefined ? (' &bull; ' + a.usia + ' th') : '') +
+                (a.noWa ? (' &bull; WA: ' + esc(a.noWa)) : '') + '</div>')
+              : '') +
+            '</div>' +
+            '<span class="badge badge-green">' + esc(a.hubunganKeluarga || 'Anggota') + '</span>' +
+            '</div>';
+        }).join('')
+        : '<div style="color:#6b7280;font-size:13px;padding:8px 0;">Belum ada daftar anggota keluarga tercatat untuk kepala keluarga ini.</div>';
+
+      bukaModal('Anggota Keluarga (' + anggota.length + ' Orang)', headerInfo + listHtml);
+    };
     window.pilihFilterWargaCepat = function (tab, status) {
       wargaTab = tab;
       muatWarga({ cari: '', status: status || '' });
