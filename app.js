@@ -238,7 +238,6 @@
       const publikAtauWarga = adalahPublik || peran === 'Warga';
       const menu = [
         { id: 'beranda', label: 'Beranda', icon: ICONS.beranda },
-        { id: 'dashboard', label: 'Dashboard', icon: ICONS.dashboard },
         { id: 'warga', label: peran === 'Warga' ? 'Data Keluarga' : 'Data Warga', icon: ICONS.warga },
         { id: 'iuran', label: 'Iuran & QRIS', icon: ICONS.iuran }
       ];
@@ -327,6 +326,7 @@
         idMenu = 'dashboard';
       }
       STATE.menuAktif = idMenu;
+      document.body.classList.toggle('mode-beranda-penuh', idMenu === 'beranda');
       renderNavigasi();
       document.getElementById('topbar-actions').innerHTML = '';
       document.getElementById('main-content').innerHTML = '<div class="card">Memuat data...</div>';
@@ -414,8 +414,9 @@
     // ============================================================
     function muatDashboard() {
       document.getElementById('page-title').textContent = 'Dashboard';
-      document.getElementById('page-subtitle').textContent = 'Ringkasan data warga, kas, iuran, surat, dan agenda';
+      document.getElementById('page-subtitle').textContent = 'Ringkasan data warga, kas, iuran, dan agenda';
       document.getElementById('topbar-actions').innerHTML =
+        '<button class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Beranda</button>' +
         '<button class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'dashboard\')">Muat Ulang</button>' +
         (adalahModePublik() ? '<button class="btn btn-primary btn-sm" onclick="bukaModalLogin()">Masuk Admin / Pengurus</button>' : '');
 

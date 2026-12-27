@@ -622,7 +622,27 @@
   }
   .m-card-actions .btn { flex: 1; }
 
-  /* Portal Beranda (Home Screen RT 04 RW 23 — proporsi sama di HP & Laptop) */
+  /* Portal Beranda (Home Screen RT 04 RW 23 — tampil penuh tanpa sidebar/topbar/bottom-nav) */
+  body.mode-beranda-penuh .sidebar,
+  body.mode-beranda-penuh .topbar,
+  body.mode-beranda-penuh .bottom-nav {
+    display: none !important;
+  }
+  body.mode-beranda-penuh .main-area {
+    margin-left: 0 !important;
+    padding-bottom: 0 !important;
+    min-height: 100vh;
+    justify-content: center;
+    align-items: center;
+    background: #eef2f6;
+  }
+  body.mode-beranda-penuh .content {
+    padding: 12px !important;
+    max-width: 100%;
+  }
+  body.mode-beranda-penuh .portal-home {
+    margin-bottom: 0;
+  }
   .portal-home {
     max-width: 450px;
     margin: 0 auto 14px;
