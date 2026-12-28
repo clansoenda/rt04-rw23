@@ -22,6 +22,7 @@
     // Ikon SVG konsisten
     const ICONS = {
       beranda: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>',
+      denah: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>',
       dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
       warga: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
       iuran: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
@@ -336,6 +337,7 @@
 
       switch (idMenu) {
         case 'beranda': muatBeranda(); break;
+        case 'denah': muatDenah(); break;
         case 'dashboard': muatDashboard(); break;
         case 'warga': muatWarga(); break;
         case 'iuran': muatIuran(); break;
@@ -387,7 +389,7 @@
         '</div>' +
         '<div class="portal-menu-section">' +
         '<div class="portal-menu-grid">' +
-        '<button type="button" class="portal-tile portal-tile-blue" onclick="bukaHalaman(\'dashboard\')">' + ICONS.beranda + '<span class="portal-tile-lbl">Dashboard</span></button>' +
+        '<button type="button" class="portal-tile portal-tile-blue" onclick="bukaHalaman(\'denah\')">' + ICONS.denah + '<span class="portal-tile-lbl">Denah</span></button>' +
         '<button type="button" class="portal-tile portal-tile-green" onclick="bukaHalaman(\'warga\')">' + ICONS.warga + '<span class="portal-tile-lbl">Data Warga</span></button>' +
         '<button type="button" class="portal-tile portal-tile-purple" onclick="bukaHalaman(\'iuran\')">' + ICONS.iuran + '<span class="portal-tile-lbl">Iuran &amp; QRIS</span></button>' +
         '<button type="button" class="portal-tile portal-tile-orange" onclick="bukaHalaman(\'informasi\')">' + ICONS.informasi + '<span class="portal-tile-lbl">Informasi</span></button>' +
@@ -402,6 +404,30 @@
         '</div>';
 
       document.getElementById('main-content').innerHTML = html;
+    }
+
+    // ============================================================
+    // DENAH LOKASI PERUMAHAN RINDANG GARDEN RT 04 / RW 23
+    // ============================================================
+    function muatDenah() {
+      document.getElementById('page-title').textContent = 'Denah Lokasi';
+      document.getElementById('page-subtitle').textContent = 'Perumahan Rindang Garden RT 04 / RW 23';
+
+      const denahUrl = window.GAS_API_URL
+        ? './denah-rt04.jpg'
+        : 'https://clansoenda.github.io/rt04-rw23/denah-rt04.jpg';
+
+      document.getElementById('topbar-actions').innerHTML =
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')">Perbesar / Zoom</button>' +
+        '<a href="' + esc(denahUrl) + '" download="Denah-RT04-RW23.jpg" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none;">Unduh Denah</a>';
+
+      document.getElementById('main-content').innerHTML =
+        '<div class="card" style="max-width:780px;margin:0 auto;padding:12px;text-align:center;">' +
+        '<img src="' + esc(denahUrl) + '" alt="Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23" class="zoomable-img" ' +
+        'onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')" ' +
+        'style="width:100%;height:auto;border-radius:10px;display:block;margin:0 auto;cursor:zoom-in;border:1px solid var(--border);">' +
+        '<div style="margin-top:10px;font-size:12px;color:var(--muted);">Ketuk / klik gambar denah untuk memperbesar (zoom).</div>' +
+        '</div>';
     }
 
     // ============================================================
