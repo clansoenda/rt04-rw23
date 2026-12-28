@@ -1896,9 +1896,26 @@
     };
 
     let zoomScale = 1;
+    let zoomPanX = 0;
+    let zoomPanY = 0;
+    function terapkanTransformZoom() {
+      const img = document.getElementById('zoom-img-el');
+      const pct = document.getElementById('zoom-pct');
+      if (zoomScale <= 1) {
+        zoomPanX = 0;
+        zoomPanY = 0;
+      }
+      if (img) {
+        img.style.transform = 'translate3d(' + zoomPanX + 'px, ' + zoomPanY + 'px, 0) scale(' + zoomScale + ')';
+        img.style.cursor = zoomScale > 1 ? 'grab' : 'zoom-in';
+      }
+      if (pct) pct.textContent = Math.round(zoomScale * 100) + '%';
+    }
     window.bukaZoomGambar = function (src, judul) {
       if (!src) return;
       zoomScale = 1;
+      zoomPanX = 0;
+      zoomPanY = 0;
       let overlay = document.getElementById('img-zoom-overlay');
       if (overlay) overlay.remove();
       overlay = document.createElement('div');
@@ -1906,30 +1923,122 @@
       overlay.className = 'zoom-overlay';
       overlay.innerHTML =
         '<div class="zoom-toolbar">' +
-        '<div style="font-weight:600;font-size:14px;">' + esc(judul || 'Bukti Pembayaran') + '</div>' +
+        '<div style="font-weight:600;font-size:14px;">' + esc(judul || 'Gambar') + '</div>' +
         '<div class="zoom-controls">' +
-        '<button type="button" class="btn btn-secondary btn-sm" onclick="ubahZoomGambar(-0.25)">-</button>' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="ubahZoomGambar(-0.5)">-</button>' +
         '<span id="zoom-pct" style="min-width:44px;text-align:center;font-size:12.5px;">100%</span>' +
-        '<button type="button" class="btn btn-secondary btn-sm" onclick="ubahZoomGambar(0.25)">+</button>' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="ubahZoomGambar(0.5)">+</button>' +
         '<button type="button" class="btn btn-secondary btn-sm" onclick="resetZoomGambar()">Reset</button>' +
         '<button type="button" class="btn btn-danger btn-sm" onclick="tutupZoomGambar()">Tutup</button>' +
         '</div>' +
         '</div>' +
-        '<div class="zoom-stage" onclick="if(event.target===this)tutupZoomGambar()">' +
-        '<img id="zoom-img-el" src="' + esc(src) + '" alt="Bukti Pembayaran" onclick="ubahZoomGambar(0.5)">' +
+        '<div class="zoom-stage" id="zoom-stage-el">' +
+        '<img id="zoom-img-el" src="' + esc(src) + '" alt="' + esc(judul || 'Gambar') + '" draggable="false">' +
         '</div>';
       document.body.appendChild(overlay);
+
+      const stage = document.getElementById('zoom-stage-el');
+      let pinchStartDist = 0;
+      let pinchStartScale = 1;
+      let isPanning = false;
+      let panStartX = 0;
+      let panStartY = 0;
+      let panOriginX = 0;
+      let panOriginY = 0;
+      let lastTapTime = 0;
+
+      function jarakSentuh(t1, t2) {
+        const dx = t1.clientX - t2.clientX;
+        const dy = t1.clientY - t2.clientY;
+        return Math.sqrt(dx * dx + dy * dy);
+      }
+
+      stage.addEventListener('touchstart', function (e) {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          isPanning = false;
+          pinchStartDist = jarakSentuh(e.touches[0], e.touches[1]);
+          pinchStartScale = zoomScale;
+        } else if (e.touches.length === 1) {
+          const now = Date.now();
+          if (now - lastTapTime < 280) {
+            e.preventDefault();
+            if (zoomScale > 1.2) {
+              zoomScale = 1;
+              zoomPanX = 0;
+              zoomPanY = 0;
+            } else {
+              zoomScale = 2.5;
+            }
+            terapkanTransformZoom();
+            lastTapTime = 0;
+            return;
+          }
+          lastTapTime = now;
+          if (zoomScale > 1) {
+            isPanning = true;
+            panStartX = e.touches[0].clientX;
+            panStartY = e.touches[0].clientY;
+            panOriginX = zoomPanX;
+            panOriginY = zoomPanY;
+          }
+        }
+      }, { passive: false });
+
+      stage.addEventListener('touchmove', function (e) {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          const dist = jarakSentuh(e.touches[0], e.touches[1]);
+          zoomScale = Math.min(5, Math.max(1, pinchStartScale * (dist / pinchStartDist)));
+          terapkanTransformZoom();
+        } else if (e.touches.length === 1 && isPanning && zoomScale > 1) {
+          e.preventDefault();
+          zoomPanX = panOriginX + (e.touches[0].clientX - panStartX);
+          zoomPanY = panOriginY + (e.touches[0].clientY - panStartY);
+          terapkanTransformZoom();
+        }
+      }, { passive: false });
+
+      stage.addEventListener('touchend', function (e) {
+        if (e.touches.length < 2) pinchStartDist = 0;
+        if (e.touches.length === 0) isPanning = false;
+      });
+
+      // Dukungan scroll wheel & drag mouse di laptop
+      stage.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        const step = e.deltaY < 0 ? 0.35 : -0.35;
+        zoomScale = Math.min(5, Math.max(1, zoomScale + step));
+        terapkanTransformZoom();
+      }, { passive: false });
+
+      stage.addEventListener('mousedown', function (e) {
+        if (zoomScale <= 1) return;
+        isPanning = true;
+        panStartX = e.clientX;
+        panStartY = e.clientY;
+        panOriginX = zoomPanX;
+        panOriginY = zoomPanY;
+      });
+      window.addEventListener('mousemove', function (e) {
+        if (!isPanning || !document.getElementById('img-zoom-overlay')) return;
+        zoomPanX = panOriginX + (e.clientX - panStartX);
+        zoomPanY = panOriginY + (e.clientY - panStartY);
+        terapkanTransformZoom();
+      });
+      window.addEventListener('mouseup', function () { isPanning = false; });
+
+      terapkanTransformZoom();
     };
     window.ubahZoomGambar = function (delta) {
-      zoomScale = Math.min(4, Math.max(0.5, zoomScale + delta));
-      const img = document.getElementById('zoom-img-el');
-      const pct = document.getElementById('zoom-pct');
-      if (img) img.style.transform = 'scale(' + zoomScale + ')';
-      if (pct) pct.textContent = Math.round(zoomScale * 100) + '%';
+      zoomScale = Math.min(5, Math.max(1, zoomScale + delta));
+      terapkanTransformZoom();
     };
     window.resetZoomGambar = function () {
       zoomScale = 1;
-      ubahZoomGambar(0);
+      zoomPanX = 0;
+      zoomPanY = 0;
+      terapkanTransformZoom();
     };
     window.tutupZoomGambar = function () {
       const overlay = document.getElementById('img-zoom-overlay');
