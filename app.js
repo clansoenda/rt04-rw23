@@ -172,19 +172,44 @@
       return true;
     }
 
+    function unduhXlsxBase64(base64Str, namaFile) {
+      if (!base64Str) return false;
+      const bin = atob(base64Str);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = namaFile || 'ekspor.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 5000);
+      return true;
+    }
+
     function tampilkanHasilEksporExcel(res, namaSheet) {
       const fileName = res.namaFile || 'ekspor.xlsx';
-      const html = '<div class="notice notice-green">Ekspor berhasil disiapkan dalam format Excel (.xlsx) dan Google Spreadsheet.</div>' +
+      const html = '<div class="notice notice-green">Ekspor laporan Excel (.xlsx) berhasil disiapkan dengan tampilan tabel rapi.</div>' +
         '<div style="display:grid;gap:8px;">' +
         '<button type="button" class="btn btn-primary btn-block" id="btn-dl-xlsx-now">Unduh File Excel (.xlsx)</button>' +
         (res.spreadsheetUrl ? '<a href="' + esc(res.spreadsheetUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Buka di Google Spreadsheet</a>' : '') +
         '</div>';
       bukaModal('Ekspor Excel / Spreadsheet', html);
       document.getElementById('btn-dl-xlsx-now').addEventListener('click', function () {
-        if (!unduhExcelDariBaris(fileName, namaSheet, res.rows) && res.excelUrl) {
-          window.open(res.excelUrl, '_blank', 'noopener');
+        if (unduhXlsxBase64(res.xlsxBase64, fileName)) {
+          toast('File Excel (.xlsx) sedang diunduh.');
+          return;
         }
-        toast('File Excel (.xlsx) sedang diunduh.');
+        if (res.excelUrl) {
+          window.open(res.excelUrl, '_blank', 'noopener');
+          toast('File Excel (.xlsx) sedang diunduh.');
+          return;
+        }
+        if (unduhExcelDariBaris(fileName, namaSheet, res.rows)) {
+          toast('File Excel (.xlsx) sedang diunduh.');
+        }
       });
     }
 
