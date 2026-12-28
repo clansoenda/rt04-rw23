@@ -576,9 +576,10 @@
 
           const mobilePublikCards = d.keluarga.map(function (k) {
             const kosong = k.statusAktif === 'Rumah Kosong';
+            const badgePerangkat = k.perangkatRt ? ' <span class="badge badge-blue" style="font-size:10.5px;">Perangkat RT</span>' : '';
             const klikNama = kosong
               ? ''
-              : (' — <button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
+              : (' — <button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>' + badgePerangkat);
             return '<div class="m-card">' +
               '<div class="m-card-top">' +
               '<div><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') + klikNama + '</div>' +
@@ -592,9 +593,10 @@
             '</tr></thead><tbody>' +
             (d.keluarga.length ? d.keluarga.map(function (k) {
               const kosong = k.statusAktif === 'Rumah Kosong';
+              const badgePerangkat = k.perangkatRt ? ' <span class="badge badge-blue" style="font-size:10.5px;">Perangkat RT</span>' : '';
               const namaBtn = kosong
                 ? badgeStatus('Rumah Kosong')
-                : ('<button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>');
+                : ('<button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>' + badgePerangkat);
               return '<tr>' +
                 '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
                 '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
@@ -665,8 +667,8 @@
               : '';
             return '<div class="m-card">' +
               '<div class="m-card-top">' +
-              '<div><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') + ' — ' + esc(k.kepalaKeluarga) + '</div>' +
-              '<div class="m-card-sub">' + esc(k.alamat || '-') + ' &bull; RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</div></div>' +
+              '<div><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') + ' — ' + esc(k.kepalaKeluarga) + (k.perangkatRt ? ' <span class="badge badge-blue" style="font-size:10.5px;">Perangkat RT</span>' : '') + '</div>' +
+              '<div class="m-card-sub">' + esc(k.alamat || '-') + ' &bull; RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + (k.perangkatRt ? ' &bull; <strong style="color:#1d4ed8;">Bebas Iuran</strong>' : '') + '</div></div>' +
               badgeStatus(k.statusAktif) +
               '</div>' +
               '<div style="background:#f9fafb;border:1px solid #f1f5f9;border-radius:8px;padding:8px 10px;margin:6px 0;">' + renderKkDanNik(k) + '</div>' +
@@ -683,7 +685,7 @@
               return '<tr>' +
                 '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
                 '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
-                '<td><button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button></td>' +
+                '<td><button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat daftar anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;text-decoration:none;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>' + (k.perangkatRt ? '<br><span class="badge badge-blue" style="margin-top:3px;font-size:10.5px;">Perangkat RT (Free Iuran)</span>' : '') + '</td>' +
                 '<td style="min-width:210px">' + renderKkDanNik(k) + '</td>' +
                 '<td>' + esc(k.alamat || '-') + '<br><span style="font-size:11.5px;color:#6b7280">RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</span></td>' +
                 '<td>' + esc(k.noWa || '-') + '</td>' +
@@ -854,6 +856,7 @@
         '<div class="form-group"><label>Status</label><select id="kk-status"><option value="Aktif"' + (!existing || existing.statusAktif === 'Aktif' ? ' selected' : '') + '>Aktif</option><option value="Rumah Kosong"' + (existing && existing.statusAktif === 'Rumah Kosong' ? ' selected' : '') + '>Rumah Kosong</option><option value="Pindah"' + (existing && existing.statusAktif === 'Pindah' ? ' selected' : '') + '>Pindah</option></select></div>' +
         '<div class="form-group"><label>Persetujuan Terima WhatsApp</label><select id="kk-setuju-wa"><option value="true"' + (existing && existing.setujuWhatsApp ? ' selected' : '') + '>Ya, Setuju</option><option value="false"' + (!existing || !existing.setujuWhatsApp ? ' selected' : '') + '>Belum / Tidak</option></select></div>' +
         '</div>' +
+        '<div class="form-group"><label>Perangkat RT (Bebas / Free Iuran &amp; Keamanan)</label><select id="kk-perangkat"><option value="false"' + (!existing || !existing.perangkatRt ? ' selected' : '') + '>Tidak (Warga Biasa — Kena Tagihan Iuran)</option><option value="true"' + (existing && existing.perangkatRt ? ' selected' : '') + '>Ya, Perangkat RT (Bebas Iuran / Free)</option></select></div>' +
         '<div class="form-group"><label>Catatan</label><input type="text" id="kk-catatan" value="' + esc(existing ? existing.catatan : '') + '"></div>' +
         '<button type="submit" class="btn btn-primary btn-block">Simpan Data Keluarga</button></form>' +
         bagianAnggotaHtml;
@@ -876,6 +879,7 @@
         nikKepala: nikEl ? nikEl.value : '',
         statusAktif: document.getElementById('kk-status').value,
         setujuWhatsApp: document.getElementById('kk-setuju-wa').value === 'true',
+        perangkatRt: document.getElementById('kk-perangkat').value === 'true',
         catatan: document.getElementById('kk-catatan').value
       }).then(function () {
         tutupModal();
@@ -977,8 +981,8 @@
 
     window.unduhTemplateExcelWarga = function () {
       const templateRows = [
-        ['blok', 'noRumah', 'kepalaKeluarga', 'noKk', 'noNik', 'alamat', 'rt', 'rw', 'noWa', 'setujuWhatsApp'],
-        ['E1', '01', 'Ahmad Fauzi', '3276010101010010', '3276011005850001', 'Jl. Melati', '04', '23', '081234567899', 'Ya']
+        ['blok', 'noRumah', 'kepalaKeluarga', 'noKk', 'noNik', 'alamat', 'rt', 'rw', 'noWa', 'setujuWhatsApp', 'perangkatRt'],
+        ['E1', '01', 'Ahmad Fauzi', '3276010101010010', '3276011005850001', 'Jl. Melati', '04', '23', '081234567899', 'Ya', 'Tidak']
       ];
       if (unduhExcelDariBaris('template-impor-warga.xlsx', 'Data Warga', templateRows)) {
         toast('Template Excel (.xlsx) diunduh.');
@@ -989,7 +993,7 @@
 
     window.bukaModalImporExcel = function () {
       const html =
-        '<div class="notice">Kolom header wajib: <code>kepalaKeluarga</code>. Kolom lainnya: <code>blok, noRumah, noKk, noNik, alamat, rt, rw, noWa, setujuWhatsApp</code>.<br><strong>Catatan:</strong> Jika <strong>Blok &amp; No Rumah</strong> sudah ada, data lama otomatis <strong>ditimpa</strong> dengan data baru.</div>' +
+        '<div class="notice">Kolom header wajib: <code>kepalaKeluarga</code>. Kolom lainnya: <code>blok, noRumah, noKk, noNik, alamat, rt, rw, noWa, setujuWhatsApp, perangkatRt</code> (isi <code>Ya</code> untuk Perangkat RT bebas iuran).<br><strong>Catatan:</strong> Jika <strong>Blok &amp; No Rumah</strong> sudah ada, data lama otomatis <strong>ditimpa</strong> dengan data baru.</div>' +
         '<div style="margin-bottom:14px;">' +
         '<button type="button" class="btn btn-secondary btn-sm" onclick="unduhTemplateExcelWarga()">Unduh Template Excel (.xlsx)</button>' +
         '</div>' +
@@ -1400,7 +1404,8 @@
       e.preventDefault();
       api('iuran.generateBulanan', { periode: document.getElementById('gen-periode').value }).then(function (res) {
         tutupModal();
-        toast('Selesai: ' + res.dibuat + ' tagihan dibuat, ' + res.dilewati + ' sudah ada.');
+        const infoPerangkat = res.dilewatiPerangkat > 0 ? (', ' + res.dilewatiPerangkat + ' perangkat RT bebas iuran') : '';
+        toast('Selesai: ' + res.dibuat + ' tagihan dibuat, ' + res.dilewati + ' sudah ada' + infoPerangkat + '.');
         muatIuran();
       }).catch(function (err) { toast(err.message, 'error'); });
     };
