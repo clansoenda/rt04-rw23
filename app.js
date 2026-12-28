@@ -331,6 +331,18 @@
       }
       STATE.menuAktif = idMenu;
       document.body.classList.toggle('mode-beranda-penuh', idMenu === 'beranda');
+      var backWrap = document.getElementById('floating-back-wrap');
+      if (!backWrap) {
+        backWrap = document.createElement('div');
+        backWrap.id = 'floating-back-wrap';
+        backWrap.className = 'floating-back-wrap';
+        backWrap.innerHTML =
+          '<button type="button" class="btn-floating-back" onclick="bukaHalaman(\'beranda\')">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>' +
+          '<span>Kembali ke Beranda</span></button>';
+        document.body.appendChild(backWrap);
+      }
+      backWrap.style.display = idMenu === 'beranda' ? 'none' : 'flex';
       renderNavigasi();
       document.getElementById('topbar-actions').innerHTML = '';
       document.getElementById('main-content').innerHTML = '<div class="card">Memuat data...</div>';
@@ -418,6 +430,7 @@
         : 'https://clansoenda.github.io/rt04-rw23/denah-rt04.jpg';
 
       document.getElementById('topbar-actions').innerHTML =
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Kembali</button>' +
         '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')">Perbesar / Zoom</button>' +
         '<a href="' + esc(denahUrl) + '" download="Denah-RT04-RW23.jpg" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none;">Unduh Denah</a>';
 
@@ -425,8 +438,8 @@
         '<div class="card" style="max-width:780px;margin:0 auto;padding:12px;text-align:center;">' +
         '<img src="' + esc(denahUrl) + '" alt="Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23" class="zoomable-img" ' +
         'onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')" ' +
-        'style="width:100%;height:auto;border-radius:10px;display:block;margin:0 auto;cursor:zoom-in;border:1px solid var(--border);">' +
-        '<div style="margin-top:10px;font-size:12px;color:var(--muted);">Ketuk / klik gambar denah untuk memperbesar (zoom).</div>' +
+        'style="width:100%;height:auto;border-radius:10px;display:block;margin:0 auto;cursor:zoom-in;border:1px solid var(--abu-garis);">' +
+        '<div style="margin-top:10px;font-size:12px;color:var(--abu-muted);">Ketuk / klik gambar denah untuk memperbesar (zoom).</div>' +
         '</div>';
     }
 
