@@ -401,31 +401,26 @@
         ? '<button class="btn btn-primary btn-sm" onclick="bukaModalLogin()">Masuk Admin / Pengurus</button>'
         : '';
 
-      const heroUrl = window.GAS_API_URL
-        ? './hero-rt04.jpg'
-        : 'https://clansoenda.github.io/rt04-rw23/hero-rt04.jpg';
-      const footerUrl = window.GAS_API_URL
-        ? './footer-rt04.jpg'
-        : 'https://clansoenda.github.io/rt04-rw23/footer-rt04.jpg';
+      const posterUrl = window.GAS_API_URL
+        ? './rt.jpeg'
+        : 'https://clansoenda.github.io/rt04-rw23/rt.jpeg';
       const adalahAdmin = !adalahModePublik() && STATE.user.peran !== 'Warga';
       const aksiPengaturan = adalahAdmin ? "bukaHalaman('pengaturan')" : 'bukaModalLogin()';
 
       const adminQuickHtml = adalahAdmin
-        ? ('<div class="portal-admin-quick">' +
+        ? ('<div class="portal-admin-bar"><div class="portal-admin-quick">' +
           '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'whatsapp\')">' + ICONS.whatsapp + '<span>Pengingat WA</span></button>' +
           '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'setorrw\')">' + ICONS.setorrw + '<span>Setor RW &amp; Honor</span></button>' +
           '<button type="button" class="portal-admin-pill" onclick="bukaModalUbahSandi()"><span>Ubah Sandi</span></button>' +
           '<button type="button" class="portal-admin-pill" onclick="keluarAplikasi()" style="background:rgba(185,28,28,0.65);border-color:rgba(255,255,255,0.5);"><span>Keluar (' + esc(STATE.user.nama) + ')</span></button>' +
-          '</div>')
+          '</div></div>')
         : '';
 
       const html =
         '<div class="portal-home">' +
-        '<div class="portal-hero-wrap">' +
-        '<img src="' + esc(heroUrl) + '" alt="Portal Digital RT 04 RW 23 Rindang Garden" class="portal-hero-img">' +
-        '</div>' +
-        '<div class="portal-menu-section">' +
-        '<div class="portal-menu-grid">' +
+        '<div class="portal-canvas">' +
+        '<img src="' + esc(posterUrl) + '" alt="Portal Digital RT 04 RW 23 Rindang Garden" class="portal-bg-img">' +
+        '<div class="portal-menu-overlay">' +
         '<button type="button" class="portal-tile portal-tile-blue" onclick="bukaHalaman(\'denah\')">' + ICONS.denah + '<span class="portal-tile-lbl">Denah</span></button>' +
         '<button type="button" class="portal-tile portal-tile-green" onclick="bukaHalaman(\'warga\')">' + ICONS.warga + '<span class="portal-tile-lbl">Data Warga</span></button>' +
         '<button type="button" class="portal-tile portal-tile-purple" onclick="bukaHalaman(\'iuran\')">' + ICONS.iuran + '<span class="portal-tile-lbl">Iuran &amp; QRIS</span></button>' +
@@ -433,11 +428,8 @@
         '<button type="button" class="portal-tile portal-tile-cyan" onclick="bukaHalaman(\'kas\')">' + ICONS.kas + '<span class="portal-tile-lbl">Kas RT/RW</span></button>' +
         '<button type="button" class="portal-tile portal-tile-navy" onclick="' + aksiPengaturan + '">' + ICONS.pengaturan + '<span class="portal-tile-lbl">Pengaturan</span></button>' +
         '</div>' +
+        '</div>' +
         adminQuickHtml +
-        '</div>' +
-        '<div class="portal-footer-img-wrap">' +
-        '<img src="' + esc(footerUrl) + '" alt="Bersama Membangun Lingkungan Digital, Menuju RT yang Maju dan Sejahtera" class="portal-footer-img">' +
-        '</div>' +
         '</div>';
 
       document.getElementById('main-content').innerHTML = html;
