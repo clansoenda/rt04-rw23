@@ -4206,7 +4206,7 @@
         const p = d.pengaturan;
         let actions = '';
         if (d.bolehEditPengaturan) {
-          actions += '<button class="btn btn-secondary btn-sm" onclick="jalankanBackupDb()">Cadangkan ke Drive</button>';
+          actions += '<button class="btn btn-secondary btn-sm" onclick="jalankanBackupDb()">Unduh Cadangan Data</button>';
         }
         if (d.bolehKelolaPengguna) {
           actions += '<button class="btn btn-primary btn-sm" onclick="bukaFormPengguna()">+ Akun Pengguna</button>';
@@ -4276,16 +4276,7 @@
           '<div class="kpi-card kpi-amber"><div class="kpi-head"><span>Akun &amp; log sistem</span></div><div class="kpi-body"><div class="kpi-meta">Saldo awal kas ' + rupiah(p.saldo_awal_kas || 0) + '</div><div class="kpi-value">' + (d.pengguna.length ? (d.pengguna.length + ' Akun') : (d.aktivitas.length + ' Log')) + '</div></div></div>' +
           '</div>';
 
-        const migrasiSupabaseHtml = (typeof window.SUPABASE_API_HANDLER === 'function' && d.bolehEditPengaturan)
-          ? ('<div class="card" style="border-color:#86efac;background:linear-gradient(90deg,#f0fdf4 0%,#ffffff 100%);">' +
-            '<div class="card-header" style="margin-bottom:8px;"><h3 class="card-title" style="color:#14532d;">Sinkronisasi Data Google Sheets &rarr; Supabase (1-Klik)</h3></div>' +
-            '<p style="margin:0 0 12px;font-size:13px;color:#374151;">Menyalin seluruh data Warga (termasuk NIK/KK), Jenis Iuran, Tagihan, Pembayaran, Kas, Pengumuman, Agenda, dan Galeri Photo dari Google Sheets Anda ke database cepat <strong>Supabase</strong> (file fisik foto tetap aman di <strong>Google Drive 15 GB</strong>).</p>' +
-            '<button type="button" class="btn btn-primary" id="btn-migrasi-supabase" onclick="jalankanMigrasiSheetsKeSupabase()">Salin Seluruh Data Google Sheets ke Supabase Sekarang</button>' +
-            '<div id="hasil-migrasi-supabase" style="margin-top:10px;font-size:12.5px;"></div>' +
-            '</div>')
-          : '';
-
-        document.getElementById('main-content').innerHTML = kpiSet + migrasiSupabaseHtml + formIdentitas + penggunaHtml + roadmapHtml;
+        document.getElementById('main-content').innerHTML = kpiSet + formIdentitas + penggunaHtml + roadmapHtml;
       }).catch(function (err) { toast(err.message, 'error'); });
     }
 
