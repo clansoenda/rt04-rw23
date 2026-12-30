@@ -354,6 +354,7 @@
     };
 
     const MENU_HEADER_BANNERS = {
+      denah: 'header-denah.jpg',
       warga: 'header-warga.jpg',
       iuran: 'header-iuran.jpg',
       informasi: 'header-informasi.jpg',
@@ -433,7 +434,7 @@
         }
       }
       if (!bannerWrap) return;
-      if (!fileBanner || idMenu === 'beranda' || idMenu === 'denah') {
+      if (!fileBanner || idMenu === 'beranda') {
         bannerWrap.style.display = 'none';
         return;
       }
