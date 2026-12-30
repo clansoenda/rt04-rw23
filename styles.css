@@ -1298,6 +1298,10 @@
      Tidak mengubah tampilan HP & Tablet (< 1024px) sama sekali
      ============================================================ */
   @media (min-width: 1024px) {
+    /* Sembunyikan tombol mengambang bawah di Desktop karena sudah ada tombol Beranda di topnav atas */
+    .floating-back-wrap {
+      display: none !important;
+    }
     /* 1. Top Navigation Bar Cepat Khusus Desktop (di luar Beranda) */
     body:not(.mode-beranda-penuh) .desktop-topnav {
       display: block !important;

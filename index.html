@@ -11,8 +11,9 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="./styles.css?v=27">
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <link rel="stylesheet" href="./styles.css?v=28">
 </head>
 <body>
 
@@ -81,7 +82,9 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    // URL Backend Google Apps Script Web App Anda
+    // Konfigurasi Supabase (Database Utama + Supabase Auth) & Jembatan Penyimpanan Foto Google Drive 15 GB
+    window.SUPABASE_URL = 'https://qvwgfgetpetslmezqxez.supabase.co';
+    window.SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_kTGgBhYyOt4CKPDlyTZRIA_mRjsi45M';
     window.GAS_API_URL = 'https://script.google.com/macros/s/AKfycbz3zA2E1TqbY-wJvF0TedViNoiCSl109epKc2ZBOePYqIFhCkJCpDmmQlCi7wBfUdk/exec';
     window.INITIAL_IDENTITAS = {
       namaAplikasi: 'RT04/RW23',
@@ -130,6 +133,7 @@
       }
     });
   </script>
-  <script src="./app.js?v=27"></script></script></script></script>
+  <script src="./supabase-backend.js?v=28"></script>
+  <script src="./app.js?v=28"></script></script></script></script>
 </body>
 </html>

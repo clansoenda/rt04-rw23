@@ -101,6 +101,16 @@
     }
 
     function api(action, payload) {
+      if (typeof window.SUPABASE_API_HANDLER === 'function') {
+        return window.SUPABASE_API_HANDLER(action, payload || {}).catch(function (err) {
+          const msg = (err && err.message) ? err.message : String(err || 'Terjadi kesalahan pada server.');
+          if (msg.indexOf('Sesi berakhir') > -1 && action !== 'auth.login' && action !== 'auth.me') {
+            keluarAplikasi(true);
+          }
+          throw new Error(msg);
+        });
+      }
+
       function tanganiHasil(res, resolve, reject) {
         if (res && res.ok) {
           resolve(res.data);
@@ -384,12 +394,12 @@
         daftar.push({ id: 'setorrw', label: 'Setor RW', icon: ICONS.setorrw });
         daftar.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
       } else {
-        daftar.push({ id: '__login__', label: 'Pengaturan', icon: ICONS.pengaturan });
+        daftar.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
       }
 
       var pillsHtml = daftar.map(function (m) {
         var isAktif = m.id === idMenu;
-        var aksi = m.id === '__login__' ? 'bukaModalLogin()' : ('bukaHalaman(\'' + m.id + '\')');
+        var aksi = 'bukaHalaman(\'' + m.id + '\')';
         return '<button type="button" class="dnav-pill' + (isAktif ? ' active' : '') + '" onclick="' + aksi + '">' +
           m.icon + '<span>' + esc(m.label) + '</span></button>';
       }).join('');
@@ -437,14 +447,18 @@
       bannerWrap.style.display = 'block';
     }
 
+    const RUTE_TERPROTEKSI_PENGURUS = ['pengaturan', 'whatsapp', 'setorrw'];
+    let ruteTujuanSetelahLogin = '';
+
     window.bukaHalaman = function (idMenu, dariPopState) {
       if (['surat', 'pengaduan', 'inventaris'].indexOf(idMenu) > -1) {
         toast('Menu ini sedang dinonaktifkan sementara.', 'error');
         idMenu = 'beranda';
       }
-      if (idMenu === 'setorrw' && (adalahModePublik() || STATE.user.peran === 'Warga')) {
-        toast('Menu Setor RW & Honor hanya untuk Admin dan Pengurus.', 'error');
-        idMenu = 'beranda';
+      // Route Guard: cegah akses rute terproteksi jika belum terautentikasi sebagai Pengurus / Admin
+      if (RUTE_TERPROTEKSI_PENGURUS.indexOf(idMenu) > -1 && (adalahModePublik() || STATE.user.peran === 'Warga')) {
+        bukaModalLogin(idMenu);
+        return;
       }
       if (!dariPopState && STATE.menuAktif !== idMenu) {
         try { window.history.pushState({ menu: idMenu }, ''); } catch (e) { }
@@ -4262,7 +4276,16 @@
           '<div class="kpi-card kpi-amber"><div class="kpi-head"><span>Akun &amp; log sistem</span></div><div class="kpi-body"><div class="kpi-meta">Saldo awal kas ' + rupiah(p.saldo_awal_kas || 0) + '</div><div class="kpi-value">' + (d.pengguna.length ? (d.pengguna.length + ' Akun') : (d.aktivitas.length + ' Log')) + '</div></div></div>' +
           '</div>';
 
-        document.getElementById('main-content').innerHTML = kpiSet + formIdentitas + penggunaHtml + roadmapHtml;
+        const migrasiSupabaseHtml = (typeof window.SUPABASE_API_HANDLER === 'function' && d.bolehEditPengaturan)
+          ? ('<div class="card" style="border-color:#86efac;background:linear-gradient(90deg,#f0fdf4 0%,#ffffff 100%);">' +
+            '<div class="card-header" style="margin-bottom:8px;"><h3 class="card-title" style="color:#14532d;">Sinkronisasi Data Google Sheets &rarr; Supabase (1-Klik)</h3></div>' +
+            '<p style="margin:0 0 12px;font-size:13px;color:#374151;">Menyalin seluruh data Warga (termasuk NIK/KK), Jenis Iuran, Tagihan, Pembayaran, Kas, Pengumuman, Agenda, dan Galeri Photo dari Google Sheets Anda ke database cepat <strong>Supabase</strong> (file fisik foto tetap aman di <strong>Google Drive 15 GB</strong>).</p>' +
+            '<button type="button" class="btn btn-primary" id="btn-migrasi-supabase" onclick="jalankanMigrasiSheetsKeSupabase()">Salin Seluruh Data Google Sheets ke Supabase Sekarang</button>' +
+            '<div id="hasil-migrasi-supabase" style="margin-top:10px;font-size:12.5px;"></div>' +
+            '</div>')
+          : '';
+
+        document.getElementById('main-content').innerHTML = kpiSet + migrasiSupabaseHtml + formIdentitas + penggunaHtml + roadmapHtml;
       }).catch(function (err) { toast(err.message, 'error'); });
     }
 
@@ -4348,15 +4371,47 @@
       }).catch(function (err) { toast(err.message, 'error'); });
     };
 
+    window.jalankanMigrasiSheetsKeSupabase = function (gasPassManual) {
+      const btn = document.getElementById('btn-migrasi-supabase');
+      const out = document.getElementById('hasil-migrasi-supabase');
+      if (btn) { btn.disabled = true; btn.textContent = 'Menyalin data dari Google Sheets ke Supabase...'; }
+      if (out) out.innerHTML = '<span style="color:#1e3a8a;">Sedang membaca Google Sheets dan menyinkronkan ke Supabase...</span>';
+
+      api('supabase.migrasiDariSheets', {
+        gasUsername: (STATE.user && STATE.user.username) || 'admin',
+        gasPassword: gasPassManual || ''
+      }).then(function (res) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Salin Seluruh Data Google Sheets ke Supabase Sekarang'; }
+        const ringkas = 'Migrasi berhasil! Tersalin: ' + res.keluarga + ' KK, ' + res.warga + ' Warga, ' + res.tagihan + ' Tagihan, ' + res.kas + ' Transaksi Kas, dan ' + res.galeri + ' Photo Galeri.';
+        if (out) out.innerHTML = '<div class="notice notice-green" style="margin:0;">' + esc(ringkas) + '</div>';
+        toast('Seluruh data berhasil disalin ke Supabase!');
+      }).catch(function (err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Salin Seluruh Data Google Sheets ke Supabase Sekarang'; }
+        if (String(err.message || '').indexOf('BUTUH_LOGIN_GAS') > -1) {
+          const pass = prompt('Masukkan kata sandi Admin Google Script Anda 1 kali untuk membuka akses ekspor Google Sheets:');
+          if (pass) {
+            jalankanMigrasiSheetsKeSupabase(pass);
+            return;
+          }
+        }
+        if (out) out.innerHTML = '<div class="notice notice-warn" style="margin:0;">' + esc(err.message) + '</div>';
+        toast(err.message, 'error');
+      });
+    };
+
     // ============================================================
-    // AUTH ADMIN / PENGURUS, UBAH SANDI & CEK SURAT PUBLIK
+    // AUTH ADMIN / PENGURUS (SUPABASE AUTH + PROTECTED ROUTES)
     // ============================================================
-    window.bukaModalLogin = function () {
-      const html = '<div class="notice">Warga dan pengunjung umum tidak perlu login. Halaman ini khusus untuk Administrator dan Pengurus RT/RW.</div>' +
+    window.bukaModalLogin = function (ruteTujuan) {
+      ruteTujuanSetelahLogin = typeof ruteTujuan === 'string' ? ruteTujuan : '';
+      const infoRute = ruteTujuanSetelahLogin
+        ? '<div class="notice notice-green">Masuk sebagai Pengurus / Administrator untuk membuka halaman <strong>' + esc(ruteTujuanSetelahLogin.toUpperCase()) + '</strong>.</div>'
+        : '<div class="notice">Warga dan pengunjung umum tidak perlu login. Halaman ini khusus untuk Administrator dan Pengurus RT/RW.</div>';
+      const html = infoRute +
         '<form onsubmit="submitLoginAdmin(event)">' +
-        '<div class="form-group"><label>Username atau Nomor WhatsApp</label><input type="text" id="login-id" placeholder="Contoh: admin" required autocomplete="username"></div>' +
+        '<div class="form-group"><label>Username / Email / Nomor WhatsApp</label><input type="text" id="login-id" placeholder="Contoh: admin" required autocomplete="username"></div>' +
         '<div class="form-group"><label>Kata Sandi</label><input type="password" id="login-pass" placeholder="Masukkan kata sandi" required autocomplete="current-password"></div>' +
-        '<button type="submit" class="btn btn-primary btn-block" id="btn-login">Masuk</button></form>';
+        '<button type="submit" class="btn btn-primary btn-block" id="btn-login">Masuk (Supabase Auth)</button></form>';
       bukaModal('Masuk Admin / Pengurus', html);
     };
 
@@ -4364,7 +4419,7 @@
       e.preventDefault();
       const btn = document.getElementById('btn-login');
       btn.disabled = true;
-      btn.textContent = 'Memeriksa...';
+      btn.textContent = 'Memverifikasi...';
       api('auth.login', {
         identifier: document.getElementById('login-id').value,
         password: document.getElementById('login-pass').value
@@ -4373,10 +4428,13 @@
         simpanTokenAman(res.token);
         tutupModal();
         toast('Berhasil masuk sebagai ' + res.pengguna.nama + ' (' + res.pengguna.peran + ').');
-        masukKeAplikasi(res.pengguna);
+        const tujuan = ruteTujuanSetelahLogin || 'beranda';
+        ruteTujuanSetelahLogin = '';
+        STATE.user = res.pengguna;
+        bukaHalaman(tujuan);
       }).catch(function (err) {
         btn.disabled = false;
-        btn.textContent = 'Masuk';
+        btn.textContent = 'Masuk (Supabase Auth)';
         toast(err.message, 'error');
       });
     };
@@ -4399,13 +4457,13 @@
     };
 
     window.keluarAplikasi = function (tanpaPanggilApi) {
-      if (!tanpaPanggilApi && STATE.token) {
+      if (!tanpaPanggilApi && (STATE.token || typeof window.SUPABASE_API_HANDLER === 'function')) {
         api('auth.logout', {}).catch(function () { });
       }
       STATE.token = '';
       STATE.user = { id: 'PUBLIK', nama: 'Warga / Publik', peran: 'Publik', rt: '', rw: '' };
       simpanTokenAman('');
-      if (!tanpaPanggilApi) toast('Anda kembali ke mode Warga / Publik.');
+      if (!tanpaPanggilApi) toast('Anda telah keluar dan kembali ke mode Warga / Publik.');
       bukaHalaman('beranda');
     };
 
@@ -4455,17 +4513,23 @@
     try {
       terapkanIdentitas(STATE.identitas);
       renderNavigasi();
-      if (window.GAS_API_URL && (!STATE.identitas || !STATE.identitas.namaRt)) {
-        api('publik.identitas', {}).then(function (id) {
-          if (id) terapkanIdentitas(id);
-        }).catch(function () { });
-      }
-      if (STATE.token) {
+      api('publik.identitas', {}).then(function (id) {
+        if (id) terapkanIdentitas(id);
+      }).catch(function () { });
+
+      if (STATE.token || typeof window.SUPABASE_API_HANDLER === 'function') {
         api('auth.me', {}).then(function (res) {
           if (res.identitas) terapkanIdentitas(res.identitas);
-          masukKeAplikasi(res.pengguna);
+          if (res.pengguna) {
+            STATE.token = res.pengguna.accessToken || STATE.token || 'sb-active';
+            masukKeAplikasi(res.pengguna);
+          } else {
+            masukKeAplikasi({ id: 'PUBLIK', nama: 'Warga / Publik', peran: 'Publik', rt: '', rw: '' });
+          }
         }).catch(function () {
-          keluarAplikasi(true);
+          STATE.token = '';
+          simpanTokenAman('');
+          masukKeAplikasi({ id: 'PUBLIK', nama: 'Warga / Publik', peran: 'Publik', rt: '', rw: '' });
         });
       } else {
         masukKeAplikasi({ id: 'PUBLIK', nama: 'Warga / Publik', peran: 'Publik', rt: '', rw: '' });

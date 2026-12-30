@@ -1,0 +1,19 @@
+name: Supabase Keep-Alive Ping
+
+on:
+  schedule:
+    # Berjalan otomatis setiap 3 hari pukul 01:00 UTC agar project Supabase Free tidak pernah auto-pause
+    - cron: '0 1 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "apikey: sb_publishable_kTGgBhYyOt4CKPDlyTZRIA_mRjsi45M" \
+            "https://qvwgfgetpetslmezqxez.supabase.co/rest/v1/pengaturan?select=kunci&limit=1")
+          echo "Supabase HTTP status: $STATUS"
+          test "$STATUS" = "200"

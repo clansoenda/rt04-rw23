@@ -1,0 +1,2719 @@
+/**
+ * supabase-backend.js
+ * Backend utama berbasis Supabase (PostgreSQL + Supabase Auth + RLS)
+ * dengan penyimpanan file foto tetap di Google Drive 15 GB (via GAS Upload Bridge).
+ */
+(function () {
+  'use strict';
+
+  const SUPABASE_URL = window.SUPABASE_URL || 'https://qvwgfgetpetslmezqxez.supabase.co';
+  const SUPABASE_KEY = window.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_kTGgBhYyOt4CKPDlyTZRIA_mRjsi45M';
+  const EDGE_AUTH_URL = SUPABASE_URL + '/functions/v1/admin-auth';
+
+  if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+    console.error('Supabase JS SDK belum termuat.');
+    return;
+  }
+
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      storageKey: 'rt04_rw23_supabase_auth'
+    }
+  });
+  window.sbClient = sb;
+
+  const DAFTAR_PERAN = ['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris', 'Bendahara'];
+  const NAMA_BULAN = [
+    '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+  ];
+
+  // ============================================================
+  // UTILITAS UMUM
+  // ============================================================
+  function keAngka(v) {
+    if (typeof v === 'number') return isNaN(v) ? 0 : v;
+    const s = String(v === undefined || v === null ? '' : v).replace(/[^\d.-]/g, '');
+    const n = Number(s);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function keBoolean(v) {
+    if (typeof v === 'boolean') return v;
+    const s = String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+    return ['true', '1', 'ya', 'iya', 'yes', 'y', 'setuju', 'aktif'].indexOf(s) > -1;
+  }
+
+  function normWa(raw) {
+    const d = String(raw || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.indexOf('0') === 0) return '62' + d.substring(1);
+    if (d.indexOf('8') === 0) return '62' + d;
+    return d;
+  }
+
+  function normKodeWilayah(k) {
+    const s = String(k === undefined || k === null ? '' : k).trim();
+    if (!s) return '';
+    if (/^\d+$/.test(s)) return String(parseInt(s, 10));
+    return s.toUpperCase();
+  }
+
+  function buatId(prefix) {
+    const rand = Math.random().toString(36).substring(2, 7).toUpperCase();
+    const ts = Date.now().toString(36).toUpperCase();
+    return (prefix || 'ID') + '-' + ts + rand;
+  }
+
+  function tanggalHariIni() {
+    const now = new Date();
+    const jkt = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+    const y = jkt.getFullYear();
+    const m = String(jkt.getMonth() + 1).padStart(2, '0');
+    const d = String(jkt.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + d;
+  }
+
+  function periodeSekarang() {
+    return tanggalHariIni().substring(0, 7);
+  }
+
+  function formatRupiah(n) {
+    const num = Math.round(keAngka(n));
+    const neg = num < 0;
+    const abs = Math.abs(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return (neg ? '-Rp' : 'Rp') + abs;
+  }
+
+  function formatPeriodeIndo(periode) {
+    const parts = String(periode || '').substring(0, 7).split('-');
+    if (parts.length !== 2) return periode || '-';
+    const idx = parseInt(parts[1], 10);
+    return (NAMA_BULAN[idx] || parts[1]) + ' ' + parts[0];
+  }
+
+  function hitungUsia(tglLahir) {
+    const s = String(tglLahir || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}/.test(s)) return null;
+    const lahir = new Date(s.substring(0, 10) + 'T00:00:00');
+    if (isNaN(lahir.getTime())) return null;
+    const skrg = new Date();
+    let u = skrg.getFullYear() - lahir.getFullYear();
+    const m = skrg.getMonth() - lahir.getMonth();
+    if (m < 0 || (m === 0 && skrg.getDate() < lahir.getDate())) u--;
+    return u >= 0 ? u : null;
+  }
+
+  function bandingkanTeksAlami(a, b) {
+    const sa = String(a || '').trim().toUpperCase();
+    const sb = String(b || '').trim().toUpperCase();
+    const pa = sa.match(/\d+|[^\d]+/g) || [];
+    const pb = sb.match(/\d+|[^\d]+/g) || [];
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      if (pa[i] === undefined) return -1;
+      if (pb[i] === undefined) return 1;
+      const na = /^\d+$/.test(pa[i]) ? parseInt(pa[i], 10) : null;
+      const nb = /^\d+$/.test(pb[i]) ? parseInt(pb[i], 10) : null;
+      if (na !== null && nb !== null) {
+        if (na !== nb) return na - nb;
+      } else if (pa[i] !== pb[i]) {
+        return pa[i] < pb[i] ? -1 : 1;
+      }
+    }
+    return 0;
+  }
+
+  function bandingkanBlokNoRumah(a, b) {
+    const cmpBlok = bandingkanTeksAlami(a.blok, b.blok);
+    if (cmpBlok !== 0) return cmpBlok;
+    const cmpNo = bandingkanTeksAlami(
+      String(a.noRumah || a.no_rumah || '').replace(/^#/, ''),
+      String(b.noRumah || b.no_rumah || '').replace(/^#/, '')
+    );
+    if (cmpNo !== 0) return cmpNo;
+    return String(a.kepalaKeluarga || a.kepala_keluarga || '').localeCompare(
+      String(b.kepalaKeluarga || b.kepala_keluarga || '')
+    );
+  }
+
+  function ekstrakIdDrive(url) {
+    const s = String(url || '').trim();
+    if (!s) return '';
+    let m = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (m && m[1]) return m[1];
+    m = s.match(/\/d\/([a-zA-Z0-9_-]+)/);
+    if (m && m[1]) return m[1];
+    return '';
+  }
+
+  function bentukCdnDrive(url, fileId) {
+    const s = String(url || '').trim();
+    if (s.indexOf('data:image/') === 0) return s;
+    const fid = String(fileId || ekstrakIdDrive(s) || '').trim();
+    if (fid) return 'https://lh3.googleusercontent.com/d/' + fid + '=w1000';
+    return s;
+  }
+
+  // ============================================================
+  // SESI & OTORISASI SUPABASE AUTH (PROTECTED ROUTES)
+  // ============================================================
+  async function ambilSesiPengurus() {
+    const { data: sessionData } = await sb.auth.getSession();
+    const session = sessionData && sessionData.session;
+    if (!session || !session.user) return null;
+
+    const { data: profil } = await sb
+      .from('profil_pengurus')
+      .select('*')
+      .eq('user_id', session.user.id)
+      .maybeSingle();
+
+    if (!profil || !profil.status_aktif) return null;
+    return {
+      id: profil.user_id,
+      username: profil.username,
+      nama: profil.nama,
+      peran: profil.peran,
+      rt: profil.rt || '04',
+      rw: profil.rw || '23',
+      noWa: profil.no_wa || '',
+      accessToken: session.access_token
+    };
+  }
+
+  async function wajibPengurus(peranDiizinkan) {
+    const u = await ambilSesiPengurus();
+    if (!u) {
+      throw new Error('Sesi berakhir atau belum login. Silakan masuk sebagai Pengurus / Administrator.');
+    }
+    if (Array.isArray(peranDiizinkan) && peranDiizinkan.length > 0 && peranDiizinkan.indexOf(u.peran) === -1) {
+      throw new Error('Peran Anda (' + u.peran + ') tidak memiliki izin untuk tindakan ini.');
+    }
+    return u;
+  }
+
+  async function catatLog(user, aksi, modul, idEntitas, ringkasan) {
+    if (!user) return;
+    try {
+      await sb.from('log_aktivitas').insert({
+        id_pengguna: user.id || '',
+        nama_pengguna: user.nama || '',
+        peran: user.peran || '',
+        aksi: aksi,
+        modul: modul,
+        id_entitas: String(idEntitas || ''),
+        ringkasan: String(ringkasan || '')
+      });
+    } catch (_e) {}
+  }
+
+  // ============================================================
+  // JEMBATAN PENYIMPANAN FOTO KE GOOGLE DRIVE 15 GB
+  // ============================================================
+  async function panggilGasBridge(action, payload, gasTokenOverride) {
+    if (!window.GAS_API_URL) {
+      throw new Error('URL Jembatan Google Drive belum dikonfigurasi.');
+    }
+    const resp = await fetch(window.GAS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        token: gasTokenOverride || sessionStorage.getItem('rt04_gas_bridge_token') || '',
+        action: action,
+        payload: payload || {}
+      })
+    });
+    if (!resp.ok) throw new Error('Jembatan Google Drive merespons status ' + resp.status);
+    const json = await resp.json();
+    if (!json || !json.ok) {
+      throw new Error((json && json.error) || 'Gagal menghubungi jembatan Google Drive.');
+    }
+    return json.data;
+  }
+
+  async function unggahFotoKeDrive(base64, namaFile, mimeType, subFolder) {
+    if (!base64) return { fileId: '', urlDrive: '', cdnUrl: '' };
+    const sesi = await ambilSesiPengurus();
+    const accessToken = sesi ? sesi.accessToken : '';
+    try {
+      return await panggilGasBridge('drive.unggahFoto', {
+        base64: base64,
+        namaFile: namaFile,
+        mimeType: mimeType || 'image/jpeg',
+        subFolder: subFolder,
+        supabaseAccessToken: accessToken
+      });
+    } catch (errBridge) {
+      // Fallback mulus jika Code.gs di Google Apps Script belum sempat di-deploy ulang oleh Admin:
+      // untuk GaleriKegiatan gunakan galeri.simpan apabila sesi GAS tersedia
+      const gasToken = sessionStorage.getItem('rt04_gas_bridge_token') || '';
+      if (subFolder === 'GaleriKegiatan' && gasToken && String(errBridge.message || '').indexOf('tidak dikenali') > -1) {
+        await panggilGasBridge('galeri.simpan', {
+          judul: 'Upload Bridge',
+          kategori: 'Lainnya',
+          tanggal: tanggalHariIni(),
+          daftarFoto: [{ base64: base64, namaFile: namaFile, mimeType: mimeType }]
+        }, gasToken);
+        const daftar = await panggilGasBridge('galeri.daftar', {}, gasToken);
+        const terbaru = (daftar && daftar.foto && daftar.foto[0]) || null;
+        if (terbaru) {
+          return {
+            fileId: terbaru.driveFileId || '',
+            urlDrive: terbaru.fotoSrc || '',
+            cdnUrl: bentukCdnDrive(terbaru.fotoSrc, terbaru.driveFileId)
+          };
+        }
+      }
+      throw new Error(
+        'Gagal mengunggah foto ke Google Drive: ' + errBridge.message +
+        (String(errBridge.message || '').indexOf('tidak dikenali') > -1
+          ? ' (Salin Code.gs terbaru ke Google Apps Script lalu Deploy 1 kali untuk mengaktifkan Jembatan Foto Drive).'
+          : '')
+      );
+    }
+  }
+
+  // ============================================================
+  // PENGATURAN & IDENTITAS
+  // ============================================================
+  async function bacaPengaturanMap() {
+    const { data, error } = await sb.from('pengaturan').select('kunci, nilai');
+    if (error) throw new Error(error.message);
+    const map = {};
+    (data || []).forEach(function (r) { map[r.kunci] = r.nilai; });
+    return map;
+  }
+
+  async function simpanPengaturanMap(entries, oleh) {
+    const rows = Object.keys(entries).map(function (k) {
+      return {
+        kunci: k,
+        nilai: String(entries[k] === undefined || entries[k] === null ? '' : entries[k]),
+        diperbarui_pada: new Date().toISOString(),
+        diperbarui_oleh: oleh || ''
+      };
+    });
+    if (!rows.length) return;
+    const { error } = await sb.from('pengaturan').upsert(rows, { onConflict: 'kunci' });
+    if (error) throw new Error(error.message);
+  }
+
+  async function ambilIdentitasPublik() {
+    const p = await bacaPengaturanMap();
+    return {
+      namaAplikasi: 'RT04/RW23',
+      versi: '2.0-Supabase',
+      namaRt: p.nama_rt || 'RT 04',
+      namaRw: p.nama_rw || 'RW 23',
+      kodeRt: p.kode_rt || '04',
+      kodeRw: p.kode_rw || '23',
+      kelurahan: p.kelurahan || 'Buliang',
+      kecamatan: p.kecamatan || 'Batu Aji',
+      kota: p.kota || 'Kota Batam - Prov. Kepri',
+      alamatSekretariat: p.alamat_sekretariat || '',
+      logoUrl: p.logo_url ? bentukCdnDrive(p.logo_url) : ''
+    };
+  }
+
+  // ============================================================
+  // EKSPOR EXCEL GAYA SAP LANGSUNG DI BROWSER (INSTAN < 0.1 DETIK)
+  // ============================================================
+  function buatXlsxGayaSapBase64(namaSheet, rows, cfg) {
+    const X = window.XLSXStyle || window.XLSX;
+    if (!X || !X.utils) return '';
+
+    const cols = (rows[0] && rows[0].length) || 1;
+    const aoa = [
+      ['  ' + String(cfg.judul || namaSheet).toUpperCase()],
+      ['  ' + String(cfg.subjudul || '')],
+      []
+    ].concat(rows);
+    if (cfg.footer) {
+      aoa.push(['  ' + cfg.footer]);
+    }
+
+    const ws = X.utils.aoa_to_sheet(aoa);
+    ws['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: cols - 1 } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: cols - 1 } }
+    ];
+    if (cfg.footer) {
+      const fRow = aoa.length - 1;
+      ws['!merges'].push({ s: { r: fRow, c: 0 }, e: { r: fRow, c: cols - 1 } });
+    }
+
+    // Lebar kolom otomatis
+    const colWidths = [];
+    for (let c = 0; c < cols; c++) {
+      let maxLen = 10;
+      for (let r = 3; r < 3 + rows.length; r++) {
+        const val = aoa[r] && aoa[r][c] !== undefined ? String(aoa[r][c]) : '';
+        if (val.length > maxLen) maxLen = val.length;
+      }
+      colWidths.push({ wch: Math.min(42, Math.max(8, maxLen + 4)) });
+    }
+    ws['!cols'] = colWidths;
+
+    // Terapkan warna & border SAP jika XLSX mendukung cell style
+    const borderThin = {
+      top: { style: 'thin', color: { rgb: 'D5DEE8' } },
+      bottom: { style: 'thin', color: { rgb: 'D5DEE8' } },
+      left: { style: 'thin', color: { rgb: 'D5DEE8' } },
+      right: { style: 'thin', color: { rgb: 'D5DEE8' } }
+    };
+
+    function setStyle(r, c, s) {
+      const ref = X.utils.encode_cell({ r: r, c: c });
+      if (!ws[ref]) ws[ref] = { t: 's', v: '' };
+      ws[ref].s = s;
+    }
+
+    for (let c = 0; c < cols; c++) {
+      setStyle(0, c, {
+        fill: { fgColor: { rgb: '0F2942' } },
+        font: { name: 'Calibri', sz: 13, bold: true, color: { rgb: 'FFFFFF' } },
+        alignment: { vertical: 'center', horizontal: 'left' }
+      });
+      setStyle(1, c, {
+        fill: { fgColor: { rgb: 'E8F0F8' } },
+        font: { name: 'Calibri', sz: 10, italic: true, color: { rgb: '1E3A5F' } },
+        alignment: { vertical: 'center', horizontal: 'left' }
+      });
+      setStyle(3, c, {
+        fill: { fgColor: { rgb: '1B365D' } },
+        font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+        alignment: { vertical: 'center', horizontal: 'center', wrapText: true },
+        border: borderThin
+      });
+    }
+
+    const dataCount = rows.length - 1;
+    const batasTransaksi = typeof cfg.jumlahBarisTransaksi === 'number' ? cfg.jumlahBarisTransaksi : dataCount;
+    const tengahSet = {};
+    (cfg.kolomTengah || []).forEach(function (x) { tengahSet[x] = true; });
+    const kananSet = {};
+    (cfg.kolomKanan || []).forEach(function (x) { kananSet[x] = true; });
+    const rupiahSet = {};
+    (cfg.kolomRupiah || []).forEach(function (x) { rupiahSet[x] = true; });
+
+    for (let r = 0; r < dataCount; r++) {
+      const rowData = rows[r + 1];
+      const sheetRow = 4 + r;
+      const kosong = rowData.every(function (v) { return String(v === undefined || v === null ? '' : v).trim() === ''; });
+      const ringkasan = r > batasTransaksi;
+      const totalAkhir = ringkasan && r === dataCount - 1;
+      const zebra = kosong ? 'FFFFFF' : (totalAkhir ? 'DBEAFE' : (ringkasan ? (r % 2 === 0 ? 'F8FAFC' : 'EFF6FF') : (r % 2 === 0 ? 'FFFFFF' : 'F2F6FA')));
+
+      for (let c = 0; c < cols; c++) {
+        const colNum = c + 1;
+        const valStr = String(rowData[c] === undefined || rowData[c] === null ? '' : rowData[c]).trim();
+        let bg = zebra;
+        let fc = totalAkhir ? '0F2942' : '1F2937';
+        let bold = ringkasan || totalAkhir || ((cfg.kolomTebal || []).indexOf(colNum) > -1);
+
+        if (!ringkasan && !kosong) {
+          if (cfg.kolomPerangkat === colNum && valStr === 'Ya') { bg = 'DBEAFE'; fc = '1D4ED8'; bold = true; }
+          else if (cfg.kolomSetujuWa === colNum && valStr === 'Ya') { bg = 'ECFDF5'; fc = '047857'; bold = true; }
+          else if (cfg.kolomJenisKas === colNum) {
+            if (valStr === 'Pemasukan') { bg = 'DCFCE7'; fc = '166534'; bold = true; }
+            else if (valStr === 'Pengeluaran') { bg = 'FEE2E2'; fc = '991B1B'; bold = true; }
+          } else if (cfg.kolomStatus === colNum) {
+            if (valStr === 'Aktif') { bg = 'DCFCE7'; fc = '166534'; bold = true; }
+            else if (valStr === 'Rumah Kosong') { bg = 'F3F4F6'; fc = '4B5563'; bold = true; }
+            else if (valStr === 'Pindah') { bg = 'FEE2E2'; fc = '991B1B'; bold = true; }
+          }
+        }
+
+        const ref = X.utils.encode_cell({ r: sheetRow, c: c });
+        if (ws[ref] && rupiahSet[colNum] && typeof rowData[c] === 'number') {
+          ws[ref].z = '"Rp"#,##0;-"Rp"#,##0;"Rp"0';
+        }
+        setStyle(sheetRow, c, {
+          fill: { fgColor: { rgb: bg } },
+          font: { name: 'Calibri', sz: 10, bold: bold, color: { rgb: fc } },
+          alignment: {
+            vertical: 'center',
+            horizontal: kananSet[colNum] ? 'right' : (tengahSet[colNum] ? 'center' : 'left')
+          },
+          border: kosong ? {} : borderThin
+        });
+      }
+    }
+
+    if (cfg.footer) {
+      const fRow = aoa.length - 1;
+      for (let c = 0; c < cols; c++) {
+        setStyle(fRow, c, {
+          fill: { fgColor: { rgb: 'E2E8F0' } },
+          font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '0F2942' } },
+          alignment: { vertical: 'center', horizontal: 'left' },
+          border: borderThin
+        });
+      }
+    }
+
+    const wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, ws, namaSheet || 'Laporan');
+    return X.write(wb, { bookType: 'xlsx', type: 'base64' });
+  }
+
+  // ============================================================
+  // LOGIKA STATUS TAGIHAN & REKAP SETOR RW
+  // ============================================================
+  function hitungStatusTagihan(t, hariIni) {
+    const sisa = keAngka(t.sisa);
+    if (sisa <= 0 || t.status === 'Lunas') return 'Lunas';
+    if (t.status === 'Menunggu Verifikasi') return 'Menunggu Verifikasi';
+    const jatuhTempo = t.jatuh_tempo || (String(t.periode || '').substring(0, 7) + '-10');
+    return hariIni > jatuhTempo ? 'Menunggak' : 'Belum Bayar';
+  }
+
+  async function hitungRekapSetorRwInternal(filter) {
+    const p = await bacaPengaturanMap();
+    const saldoLama = keAngka(p.saldo_awal_kas || 0);
+    const tarifSetorRw = p.tarif_setor_rw !== undefined && p.tarif_setor_rw !== '' ? keAngka(p.tarif_setor_rw) : 18500;
+    const tarifHonorPenagih = p.tarif_honor_penagih !== undefined && p.tarif_honor_penagih !== '' ? keAngka(p.tarif_honor_penagih) : 1500;
+    const periodeFilter = String((filter && filter.periode) || '').trim();
+    const tahunFilter = String((filter && filter.tahun) || '').trim();
+
+    const [{ data: jenisList }, { data: tagihanList }, { data: kkList }] = await Promise.all([
+      sb.from('jenis_iuran').select('*'),
+      sb.from('tagihan').select('*'),
+      sb.from('keluarga').select('id, blok, no_rumah, kepala_keluarga')
+    ]);
+
+    const kkMap = {};
+    (kkList || []).forEach(function (k) { kkMap[k.id] = k; });
+
+    const jenisKeamanan = {};
+    (jenisList || []).forEach(function (j) {
+      if (String(j.kategori || '').toLowerCase().indexOf('keamanan') > -1 ||
+          String(j.nama || '').toLowerCase().indexOf('keamanan') > -1) {
+        jenisKeamanan[j.id] = true;
+      }
+    });
+
+    const lunasKeamanan = (tagihanList || []).filter(function (t) {
+      const adalahKeamanan = jenisKeamanan[t.id_jenis_iuran] || String(t.nama_iuran || '').toLowerCase().indexOf('keamanan') > -1;
+      if (!adalahKeamanan) return false;
+      const lunas = t.status === 'Lunas' || (keAngka(t.nominal) > 0 && keAngka(t.sisa) <= 0);
+      if (!lunas) return false;
+      const per = String(t.periode || '').substring(0, 7);
+      if (periodeFilter && per !== periodeFilter) return false;
+      if (tahunFilter && per.indexOf(tahunFilter) !== 0) return false;
+      return true;
+    });
+
+    const rekapPerPeriodeMap = {};
+    let totalIuranKeamanan = 0;
+
+    const rincianRumah = lunasKeamanan.map(function (t) {
+      const kk = kkMap[t.id_keluarga] || {};
+      const per = String(t.periode || '').substring(0, 7);
+      const nom = keAngka(t.terbayar) > 0 ? keAngka(t.terbayar) : keAngka(t.nominal);
+      totalIuranKeamanan += nom;
+      if (!rekapPerPeriodeMap[per]) {
+        rekapPerPeriodeMap[per] = { periode: per, jumlahRumah: 0, iuranKeamanan: 0, setorRw: 0, honorPenagih: 0, kasBersihPeriode: 0 };
+      }
+      rekapPerPeriodeMap[per].jumlahRumah += 1;
+      rekapPerPeriodeMap[per].iuranKeamanan += nom;
+      rekapPerPeriodeMap[per].setorRw += tarifSetorRw;
+      rekapPerPeriodeMap[per].honorPenagih += tarifHonorPenagih;
+      rekapPerPeriodeMap[per].kasBersihPeriode += (nom - tarifSetorRw - tarifHonorPenagih);
+      return {
+        idTagihan: t.id,
+        periode: per,
+        blok: kk.blok || '',
+        noRumah: kk.no_rumah || '-',
+        kepalaKeluarga: kk.kepala_keluarga || '-',
+        namaIuran: t.nama_iuran,
+        nominalIuran: nom,
+        setorRw: tarifSetorRw,
+        honorPenagih: tarifHonorPenagih,
+        sisaKasRt: nom - tarifSetorRw - tarifHonorPenagih
+      };
+    });
+
+    rincianRumah.sort(bandingkanBlokNoRumah);
+    const rekapPerPeriode = Object.keys(rekapPerPeriodeMap).sort().reverse().map(function (k) { return rekapPerPeriodeMap[k]; });
+    const jumlahRumahLunas = lunasKeamanan.length;
+    const totalSetorRw = jumlahRumahLunas * tarifSetorRw;
+    const totalHonorPenagih = jumlahRumahLunas * tarifHonorPenagih;
+    const saldoKas = (totalIuranKeamanan + saldoLama) - (totalSetorRw + totalHonorPenagih);
+
+    return {
+      periodeFilter: periodeFilter,
+      tarifSetorRw: tarifSetorRw,
+      tarifHonorPenagih: tarifHonorPenagih,
+      jumlahRumahLunas: jumlahRumahLunas,
+      iuranKeamanan: totalIuranKeamanan,
+      saldoLama: saldoLama,
+      setorRw: totalSetorRw,
+      honorPenagih: totalHonorPenagih,
+      totalPotongan: totalSetorRw + totalHonorPenagih,
+      saldoKas: saldoKas,
+      rekapPerPeriode: rekapPerPeriode,
+      rincianRumah: rincianRumah
+    };
+  }
+
+  // ============================================================
+  // HANDLER UTAMA SEMUA ENDPOINT API
+  // ============================================================
+  const handlers = {
+    'publik.identitas': async function () {
+      return await ambilIdentitasPublik();
+    },
+
+    'auth.login': async function (payload) {
+      const identifier = String(payload.identifier || '').trim();
+      const password = String(payload.password || '');
+      if (!identifier || !password) throw new Error('Username/Nomor WA dan kata sandi wajib diisi.');
+
+      // Panggil Edge Function admin-auth untuk resolve username/WA -> email & auto-migrasi akun GAS pada login pertama
+      const prepResp = await fetch(EDGE_AUTH_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_KEY
+        },
+        body: JSON.stringify({
+          action: 'prepare_login',
+          identifier: identifier,
+          password: password,
+          gasApiUrl: window.GAS_API_URL || ''
+        })
+      });
+      const prep = await prepResp.json();
+      if (!prep || !prep.ok || !prep.email) {
+        throw new Error((prep && prep.error) || 'Akun tidak ditemukan atau kata sandi salah.');
+      }
+      if (prep.gasToken) {
+        sessionStorage.setItem('rt04_gas_bridge_token', prep.gasToken);
+      } else if (window.GAS_API_URL) {
+        // Simpan pula token jembatan GAS jika tersedia agar migrasi 1-klik langsung bisa jalan
+        fetch(window.GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ token: '', action: 'auth.login', payload: { identifier: identifier, password: password } })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          if (j && j.ok && j.data && j.data.token) {
+            sessionStorage.setItem('rt04_gas_bridge_token', j.data.token);
+          }
+        }).catch(function () {});
+      }
+
+      const { data, error } = await sb.auth.signInWithPassword({
+        email: prep.email,
+        password: password
+      });
+      if (error || !data || !data.session) {
+        throw new Error((error && error.message) || 'Kata sandi tidak sesuai.');
+      }
+
+      const pengurus = await ambilSesiPengurus();
+      if (!pengurus) {
+        await sb.auth.signOut();
+        throw new Error('Profil pengurus tidak ditemukan atau sedang nonaktif.');
+      }
+
+      await sb.from('profil_pengurus')
+        .update({ login_terakhir: new Date().toISOString() })
+        .eq('user_id', pengurus.id);
+
+      return {
+        token: data.session.access_token,
+        pengguna: pengurus
+      };
+    },
+
+    'auth.me': async function () {
+      const pengurus = await ambilSesiPengurus();
+      if (!pengurus) throw new Error('Sesi berakhir.');
+      const identitas = await ambilIdentitasPublik();
+      return { pengguna: pengurus, identitas: identitas };
+    },
+
+    'auth.logout': async function () {
+      sessionStorage.removeItem('rt04_gas_bridge_token');
+      await sb.auth.signOut();
+      return { ok: true };
+    },
+
+    'auth.ubahSandi': async function (payload) {
+      const pengurus = await wajibPengurus();
+      const { data: userRes } = await sb.auth.getUser();
+      const email = userRes && userRes.user && userRes.user.email;
+      if (!email) throw new Error('Email sesi tidak ditemukan.');
+
+      const cek = await sb.auth.signInWithPassword({
+        email: email,
+        password: String(payload.passwordLama || '')
+      });
+      if (cek.error) throw new Error('Kata sandi lama tidak sesuai.');
+
+      const baru = String(payload.passwordBaru || '');
+      if (baru.length < 6) throw new Error('Kata sandi baru minimal 6 karakter.');
+      const { error } = await sb.auth.updateUser({ password: baru });
+      if (error) throw new Error(error.message);
+      return { pesan: 'Kata sandi berhasil diperbarui.' };
+    },
+
+    // ============================================================
+    // MODUL 1 — DASHBOARD
+    // ============================================================
+    'dashboard.ringkasan': async function () {
+      const hariIni = tanggalHariIni();
+      const perIni = periodeSekarang();
+      const [p, { data: kkList }, { data: wargaList }, { data: tagihanList }, { data: kasList }, { data: pgmList }, { data: agdList }, rekapRw] = await Promise.all([
+        bacaPengaturanMap(),
+        sb.from('keluarga').select('*'),
+        sb.from('warga').select('*'),
+        sb.from('tagihan').select('*'),
+        sb.from('kas').select('*'),
+        sb.from('pengumuman').select('*').order('dibuat_pada', { ascending: false }).limit(5),
+        sb.from('agenda').select('*').gte('tanggal', hariIni).order('tanggal', { ascending: true }).limit(5),
+        hitungRekapSetorRwInternal({})
+      ]);
+
+      const kkMap = {};
+      (kkList || []).forEach(function (k) { kkMap[k.id] = k; });
+      const kkAktif = (kkList || []).filter(function (k) { return k.status_aktif === 'Aktif'; });
+      const wrgAktif = (wargaList || []).filter(function (w) { return w.status_aktif === 'Aktif'; });
+
+      let iuranLunas = 0;
+      let iuranBelumBayar = 0;
+      let iuranMenunggak = 0;
+      let nominalTunggakan = 0;
+
+      (tagihanList || []).forEach(function (t) {
+        const kk = kkMap[t.id_keluarga];
+        if (kk && kk.perangkat_rt && keAngka(t.sisa) > 0 && t.status !== 'Lunas') return;
+        const st = hitungStatusTagihan(t, hariIni);
+        if (String(t.periode || '').substring(0, 7) === perIni) {
+          if (st === 'Lunas') iuranLunas++;
+          else if (st === 'Menunggak') iuranMenunggak++;
+          else iuranBelumBayar++;
+        }
+        if (st === 'Menunggak') nominalTunggakan += keAngka(t.sisa);
+      });
+
+      const saldoAwal = keAngka(p.saldo_awal_kas || 0) + keAngka(p.kas_uang_lama || 0);
+      let totalIn = 0;
+      let totalOut = 0;
+      const kasByPeriode = {};
+
+      (kasList || []).forEach(function (k) {
+        const nom = keAngka(k.nominal);
+        const per = String(k.tanggal || '').substring(0, 7);
+        if (!kasByPeriode[per]) kasByPeriode[per] = { pemasukan: 0, pengeluaran: 0 };
+        if (k.jenis === 'Pemasukan') { totalIn += nom; kasByPeriode[per].pemasukan += nom; }
+        else { totalOut += nom; kasByPeriode[per].pengeluaran += nom; }
+      });
+
+      const grafikKas = [];
+      const skrg = new Date();
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(skrg.getFullYear(), skrg.getMonth() - i, 1);
+        const ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        const bucket = kasByPeriode[ym] || { pemasukan: 0, pengeluaran: 0 };
+        grafikKas.push({
+          periode: ym,
+          label: (NAMA_BULAN[d.getMonth() + 1] || ym).substring(0, 3) + ' ' + String(d.getFullYear()).substring(2),
+          pemasukan: bucket.pemasukan,
+          pengeluaran: bucket.pengeluaran
+        });
+      }
+
+      const saldoKotor = saldoAwal + totalIn - totalOut;
+      const saldoBersih = saldoKotor - rekapRw.setorRw - rekapRw.honorPenagih;
+
+      return {
+        ringkasan: {
+          periodeIni: perIni,
+          totalKeluargaAktif: kkAktif.length,
+          targetTotalRumah: keAngka(p.total_rumah || 97),
+          totalWargaAktif: wrgAktif.length,
+          wargaLaki: wrgAktif.filter(function (w) { return w.jenis_kelamin === 'L'; }).length,
+          wargaPerempuan: wrgAktif.filter(function (w) { return w.jenis_kelamin === 'P'; }).length,
+          saldoKas: saldoBersih,
+          iuranLunas: iuranLunas,
+          iuranSebagian: 0,
+          iuranBelumBayar: iuranBelumBayar,
+          iuranMenunggak: iuranMenunggak,
+          nominalTunggakan: nominalTunggakan,
+          setorRw: rekapRw.setorRw,
+          honorPenagih: rekapRw.honorPenagih
+        },
+        grafikKas: grafikKas,
+        pengumumanTerbaru: pgmList || [],
+        agendaMendatang: agdList || []
+      };
+    },
+
+    // ============================================================
+    // MODUL 2 — DATA WARGA
+    // ============================================================
+    'warga.daftar': async function (filter) {
+      const sesi = await ambilSesiPengurus();
+      const q = String((filter && filter.cari) || '').trim().toLowerCase();
+      const statusFilter = String((filter && filter.status) || '').trim();
+
+      const [{ data: kkRows, error: errKk }, { data: wrgRows, error: errWrg }] = await Promise.all([
+        sb.from('keluarga').select('*'),
+        sb.from('warga').select('*')
+      ]);
+      if (errKk) throw new Error(errKk.message);
+      if (errWrg) throw new Error(errWrg.message);
+
+      if (!sesi) {
+        // Mode Publik (NIK/KK/WA di tabel *_pribadi 100% tertutup oleh RLS)
+        const anggotaByKk = {};
+        (wrgRows || []).forEach(function (w) {
+          if (w.status_aktif !== 'Aktif') return;
+          if (!anggotaByKk[w.id_keluarga]) anggotaByKk[w.id_keluarga] = [];
+          anggotaByKk[w.id_keluarga].push({
+            nama: w.nama || '',
+            hubunganKeluarga: w.hubungan_keluarga || 'Anggota'
+          });
+        });
+
+        let listPublik = (kkRows || []).filter(function (k) {
+          return k.status_aktif === 'Aktif' || k.status_aktif === 'Rumah Kosong';
+        }).map(function (k) {
+          const kosong = k.status_aktif === 'Rumah Kosong';
+          return {
+            id: k.id,
+            blok: k.blok || '',
+            noRumah: k.no_rumah || '',
+            alamat: k.alamat || '',
+            rt: k.rt || '04',
+            rw: k.rw || '23',
+            kepalaKeluarga: kosong ? 'Rumah Kosong' : (k.kepala_keluarga || ''),
+            statusAktif: k.status_aktif || 'Aktif',
+            perangkatRt: kosong ? false : Boolean(k.perangkat_rt),
+            anggota: kosong ? [] : (anggotaByKk[k.id] || [])
+          };
+        });
+
+        if (q) {
+          listPublik = listPublik.filter(function (k) {
+            const cocokAnggota = (k.anggota || []).some(function (a) { return a.nama.toLowerCase().indexOf(q) > -1; });
+            return k.kepalaKeluarga.toLowerCase().indexOf(q) > -1 ||
+              k.noRumah.toLowerCase().indexOf(q) > -1 ||
+              k.blok.toLowerCase().indexOf(q) > -1 ||
+              k.alamat.toLowerCase().indexOf(q) > -1 ||
+              k.statusAktif.toLowerCase().indexOf(q) > -1 ||
+              cocokAnggota;
+          });
+        }
+        listPublik.sort(bandingkanBlokNoRumah);
+        return { modePublik: true, keluarga: listPublik, warga: [], bolehEdit: false };
+      }
+
+      // Mode Pengurus Terautentikasi: ambil pula data sensitif dari tabel *_pribadi
+      const [{ data: kkPrib }, { data: wrgPrib }] = await Promise.all([
+        sb.from('keluarga_pribadi').select('*'),
+        sb.from('warga_pribadi').select('*')
+      ]);
+      const kkPribMap = {};
+      (kkPrib || []).forEach(function (p) { kkPribMap[p.id_keluarga] = p; });
+      const wrgPribMap = {};
+      (wrgPrib || []).forEach(function (p) { wrgPribMap[p.id_warga] = p; });
+
+      let keluargaList = (kkRows || []).map(function (k) {
+        const pr = kkPribMap[k.id] || {};
+        return {
+          id: k.id,
+          noKk: pr.no_kk || '',
+          kepalaKeluarga: k.kepala_keluarga || '',
+          alamat: k.alamat || '',
+          noRumah: k.no_rumah || '',
+          blok: k.blok || '',
+          rt: k.rt || '04',
+          rw: k.rw || '23',
+          noWa: pr.no_wa || '',
+          setujuWhatsApp: Boolean(k.setuju_whatsapp),
+          perangkatRt: Boolean(k.perangkat_rt),
+          statusAktif: k.status_aktif || 'Aktif',
+          tanggalMasuk: k.tanggal_masuk || '',
+          tanggalPindah: k.tanggal_pindah || '',
+          catatan: k.catatan || ''
+        };
+      });
+
+      let wargaList = (wrgRows || []).map(function (w) {
+        const pr = wrgPribMap[w.id] || {};
+        return {
+          id: w.id,
+          idKeluarga: w.id_keluarga,
+          nik: pr.nik || '',
+          nama: w.nama || '',
+          jenisKelamin: w.jenis_kelamin || 'L',
+          tanggalLahir: pr.tanggal_lahir || '',
+          usia: hitungUsia(pr.tanggal_lahir),
+          hubunganKeluarga: w.hubungan_keluarga || 'Anggota',
+          noWa: pr.no_wa || '',
+          setujuWhatsApp: Boolean(w.setuju_whatsapp),
+          rt: w.rt || '04',
+          rw: w.rw || '23',
+          statusAktif: w.status_aktif || 'Aktif',
+          tanggalMasuk: w.tanggal_masuk || '',
+          tanggalPindah: w.tanggal_pindah || ''
+        };
+      });
+
+      if (statusFilter) {
+        keluargaList = keluargaList.filter(function (k) { return k.statusAktif === statusFilter; });
+        wargaList = wargaList.filter(function (w) { return w.statusAktif === statusFilter; });
+      }
+      if (q) {
+        const kkCocok = {};
+        wargaList.forEach(function (w) {
+          if (w.nama.toLowerCase().indexOf(q) > -1 || w.nik.toLowerCase().indexOf(q) > -1) {
+            kkCocok[w.idKeluarga] = true;
+          }
+        });
+        keluargaList = keluargaList.filter(function (k) {
+          return k.kepalaKeluarga.toLowerCase().indexOf(q) > -1 ||
+            k.noRumah.toLowerCase().indexOf(q) > -1 ||
+            k.blok.toLowerCase().indexOf(q) > -1 ||
+            k.alamat.toLowerCase().indexOf(q) > -1 ||
+            k.noKk.toLowerCase().indexOf(q) > -1 ||
+            Boolean(kkCocok[k.id]);
+        });
+        const idKkSet = {};
+        keluargaList.forEach(function (k) { idKkSet[k.id] = true; });
+        wargaList = wargaList.filter(function (w) {
+          return idKkSet[w.idKeluarga] || w.nama.toLowerCase().indexOf(q) > -1;
+        });
+      }
+
+      keluargaList.sort(bandingkanBlokNoRumah);
+      const bolehEdit = ['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris'].indexOf(sesi.peran) > -1;
+      return { modePublik: false, keluarga: keluargaList, warga: wargaList, bolehEdit: bolehEdit };
+    },
+
+    'warga.simpanKeluarga': async function (data) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const nama = String((data && data.kepalaKeluarga) || '').trim();
+      if (!nama) throw new Error('Nama kepala keluarga wajib diisi.');
+
+      const now = new Date().toISOString();
+      const idKk = data.id ? String(data.id) : buatId('KK');
+      const statusAktif = data.statusAktif || 'Aktif';
+      const perangkatRt = keBoolean(data.perangkatRt);
+
+      const rowKk = {
+        id: idKk,
+        kepala_keluarga: nama,
+        blok: String(data.blok || '').trim(),
+        no_rumah: String(data.noRumah || '').trim(),
+        alamat: String(data.alamat || '').trim(),
+        rt: String(data.rt || '04').trim(),
+        rw: String(data.rw || '23').trim(),
+        setuju_whatsapp: keBoolean(data.setujuWhatsApp),
+        perangkat_rt: perangkatRt,
+        status_aktif: statusAktif,
+        tanggal_masuk: data.tanggalMasuk || tanggalHariIni(),
+        tanggal_pindah: statusAktif === 'Pindah' ? (data.tanggalPindah || tanggalHariIni()) : '',
+        catatan: String(data.catatan || '').trim(),
+        diperbarui_pada: now
+      };
+
+      const { error } = await sb.from('keluarga').upsert(rowKk, { onConflict: 'id' });
+      if (error) throw new Error(error.message);
+
+      await sb.from('keluarga_pribadi').upsert({
+        id_keluarga: idKk,
+        no_kk: String(data.noKk || '').trim(),
+        no_wa: normWa(data.noWa)
+      }, { onConflict: 'id_keluarga' });
+
+      // Jika tambah baru, buat pula baris Kepala Keluarga di tabel warga
+      if (!data.id && data.buatAnggotaKepala !== false) {
+        const idWrg = buatId('WRG');
+        await sb.from('warga').insert({
+          id: idWrg,
+          id_keluarga: idKk,
+          nama: nama,
+          jenis_kelamin: data.jenisKelaminKepala || 'L',
+          hubungan_keluarga: 'Kepala Keluarga',
+          setuju_whatsapp: rowKk.setuju_whatsapp,
+          rt: rowKk.rt,
+          rw: rowKk.rw,
+          status_aktif: statusAktif,
+          tanggal_masuk: rowKk.tanggal_masuk
+        });
+        await sb.from('warga_pribadi').upsert({
+          id_warga: idWrg,
+          nik: String(data.nikKepala || '').trim(),
+          tanggal_lahir: data.tanggalLahirKepala || '',
+          no_wa: normWa(data.noWa)
+        });
+      }
+
+      // Jika ditandai Perangkat RT (bebas iuran), bersihkan tagihan belum bayar miliknya
+      if (perangkatRt) {
+        await sb.from('tagihan')
+          .delete()
+          .eq('id_keluarga', idKk)
+          .lte('terbayar', 0)
+          .neq('status', 'Lunas');
+      }
+
+      await catatLog(user, data.id ? 'UBAH_KELUARGA' : 'TAMBAH_KELUARGA', 'Warga', idKk, 'Menyimpan KK ' + nama);
+      return { id: idKk };
+    },
+
+    'warga.simpanWarga': async function (data) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const nama = String((data && data.nama) || '').trim();
+      if (!nama || !data.idKeluarga) throw new Error('Keluarga dan nama warga wajib diisi.');
+
+      const idWrg = data.id ? String(data.id) : buatId('WRG');
+      const statusAktif = data.statusAktif || 'Aktif';
+      const { error } = await sb.from('warga').upsert({
+        id: idWrg,
+        id_keluarga: String(data.idKeluarga),
+        nama: nama,
+        jenis_kelamin: data.jenisKelamin || 'L',
+        hubungan_keluarga: data.hubunganKeluarga || 'Anggota',
+        setuju_whatsapp: keBoolean(data.setujuWhatsApp),
+        rt: String(data.rt || '04').trim(),
+        rw: String(data.rw || '23').trim(),
+        status_aktif: statusAktif,
+        tanggal_pindah: statusAktif === 'Pindah' ? tanggalHariIni() : '',
+        diperbarui_pada: new Date().toISOString()
+      }, { onConflict: 'id' });
+      if (error) throw new Error(error.message);
+
+      await sb.from('warga_pribadi').upsert({
+        id_warga: idWrg,
+        nik: String(data.nik || '').trim(),
+        tanggal_lahir: String(data.tanggalLahir || '').trim(),
+        no_wa: normWa(data.noWa)
+      }, { onConflict: 'id_warga' });
+
+      await catatLog(user, data.id ? 'UBAH_WARGA' : 'TAMBAH_WARGA', 'Warga', idWrg, 'Menyimpan warga ' + nama);
+      return { id: idWrg };
+    },
+
+    'warga.arsipkanKeluarga': async function (payload) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const tgl = payload.tanggalPindah || tanggalHariIni();
+      const { error } = await sb.from('keluarga').update({
+        status_aktif: 'Pindah',
+        tanggal_pindah: tgl,
+        catatan: String(payload.alasan || 'Pindah').trim(),
+        diperbarui_pada: new Date().toISOString()
+      }).eq('id', payload.idKeluarga);
+      if (error) throw new Error(error.message);
+      await sb.from('warga').update({ status_aktif: 'Pindah', tanggal_pindah: tgl }).eq('id_keluarga', payload.idKeluarga);
+      await catatLog(user, 'ARSIP_KELUARGA', 'Warga', payload.idKeluarga, 'Mengarsipkan KK pindah');
+      return { ok: true };
+    },
+
+    'warga.hapusKeluarga': async function (payload) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const { error } = await sb.from('keluarga').delete().eq('id', payload.idKeluarga);
+      if (error) throw new Error(error.message);
+      await catatLog(user, 'HAPUS_KELUARGA', 'Warga', payload.idKeluarga, 'Menghapus KK beserta anggota');
+      return { pesan: 'Data keluarga beserta anggotanya telah dihapus.' };
+    },
+
+    'warga.hapusWarga': async function (payload) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const { error } = await sb.from('warga').delete().eq('id', payload.idWarga);
+      if (error) throw new Error(error.message);
+      await catatLog(user, 'HAPUS_WARGA', 'Warga', payload.idWarga, 'Menghapus anggota warga');
+      return { pesan: 'Data warga berhasil dihapus.' };
+    },
+
+    'warga.imporExcel': async function (payload) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const rows = payload && payload.rows;
+      if (!Array.isArray(rows) || rows.length < 2) {
+        throw new Error('Gunakan unggah file Excel (.xlsx) yang memiliki minimal 1 baris data.');
+      }
+      const headers = rows[0].map(function (h) { return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, ''); });
+      const idx = function (n) { return headers.indexOf(n); };
+      const iNama = [idx('kepalakeluarga'), idx('nama'), idx('namakepalakeluarga')].find(function (i) { return i > -1; });
+      if (iNama === undefined) throw new Error('Kolom header "kepalaKeluarga" tidak ditemukan.');
+
+      let iSetuju = [idx('setujuwhatsapp'), idx('setujuwa'), idx('persetujuanwa')].find(function (i) { return i > -1; });
+      if (iSetuju === undefined) {
+        const fz = headers.findIndex(function (h) { return h.indexOf('setuju') > -1 && h.indexOf('wa') > -1; });
+        if (fz > -1) iSetuju = fz;
+      }
+      let iPerangkat = [idx('perangkatrt'), idx('perangkat'), idx('bebasiuran')].find(function (i) { return i > -1; });
+      if (iPerangkat === undefined) {
+        const fp = headers.findIndex(function (h) { return h.indexOf('perangkat') > -1; });
+        if (fp > -1) iPerangkat = fp;
+      }
+      const iStatus = [idx('status'), idx('statusaktif')].find(function (i) { return i > -1; });
+
+      const { data: existingKk } = await sb.from('keluarga').select('*');
+      const kkByRumah = {};
+      (existingKk || []).forEach(function (k) {
+        const key = String(k.blok || '').trim().toUpperCase() + '|' + String(k.no_rumah || '').replace(/^#/, '').trim().toUpperCase();
+        if (key !== '|') kkByRumah[key] = k;
+      });
+
+      const { data: existingWrg } = await sb.from('warga').select('*');
+      let ditambah = 0;
+      let diperbarui = 0;
+
+      for (let r = 1; r < rows.length; r++) {
+        const row = rows[r];
+        if (!row || !row.length) continue;
+        const namaKk = String(row[iNama] || '').trim();
+        if (!namaKk) continue;
+
+        const blok = idx('blok') > -1 ? String(row[idx('blok')] || '').trim() : '';
+        const noRumah = idx('norumah') > -1 ? String(row[idx('norumah')] || '').trim() : '';
+        const alamat = idx('alamat') > -1 ? String(row[idx('alamat')] || '').trim() : '';
+        const rt = String((idx('rt') > -1 ? row[idx('rt')] : '') || '04').trim();
+        const rw = String((idx('rw') > -1 ? row[idx('rw')] : '') || '23').trim();
+        const noKk = idx('nokk') > -1 ? String(row[idx('nokk')] || '').trim() : '';
+        const nik = idx('nonik') > -1 ? String(row[idx('nonik')] || '').trim() : (idx('nik') > -1 ? String(row[idx('nik')] || '').trim() : '');
+        const noWa = normWa(idx('nowa') > -1 ? row[idx('nowa')] : '');
+        const namaWarga = idx('namawarga') > -1 ? String(row[idx('namawarga')] || '').trim() || namaKk : namaKk;
+        const hubungan = idx('hubungan') > -1 ? String(row[idx('hubungan')] || 'Kepala Keluarga').trim() : 'Kepala Keluarga';
+        const jk = idx('jk') > -1 ? String(row[idx('jk')] || 'L').trim().toUpperCase() : 'L';
+        const tglLahir = idx('tanggallahir') > -1 ? String(row[idx('tanggallahir')] || '').trim() : '';
+
+        const rawSetuju = iSetuju !== undefined ? String(row[iSetuju] === undefined || row[iSetuju] === null ? '' : row[iSetuju]).trim() : '';
+        const adaSetuju = rawSetuju !== '';
+        const setujuVal = adaSetuju ? keBoolean(rawSetuju) : false;
+
+        const rawPerangkat = iPerangkat !== undefined ? String(row[iPerangkat] === undefined || row[iPerangkat] === null ? '' : row[iPerangkat]).trim() : '';
+        const adaPerangkat = rawPerangkat !== '';
+        const perangkatVal = adaPerangkat ? keBoolean(rawPerangkat) : false;
+
+        const rawSt = iStatus !== undefined ? String(row[iStatus] || '').trim() : '';
+        const statusVal = /kosong/i.test(rawSt) ? 'Rumah Kosong' : (/pindah/i.test(rawSt) ? 'Pindah' : 'Aktif');
+        const adalahKepala = hubungan.toLowerCase() === 'kepala keluarga';
+
+        const keyRumah = blok.toUpperCase() + '|' + noRumah.replace(/^#/, '').toUpperCase();
+        const lama = keyRumah !== '|' ? kkByRumah[keyRumah] : null;
+        let idKk = lama ? lama.id : buatId('KK');
+
+        const setujuFinal = lama
+          ? (adaSetuju ? (adalahKepala ? setujuVal : (setujuVal || lama.setuju_whatsapp)) : lama.setuju_whatsapp)
+          : setujuVal;
+        const perangkatFinal = lama
+          ? (adaPerangkat ? (adalahKepala ? perangkatVal : (perangkatVal || lama.perangkat_rt)) : lama.perangkat_rt)
+          : perangkatVal;
+
+        const savedKk = {
+          id: idKk,
+          kepala_keluarga: namaKk,
+          blok: blok || (lama ? lama.blok : ''),
+          no_rumah: noRumah || (lama ? lama.no_rumah : ''),
+          alamat: alamat || (lama ? lama.alamat : ''),
+          rt: rt,
+          rw: rw,
+          setuju_whatsapp: setujuFinal,
+          perangkat_rt: perangkatFinal,
+          status_aktif: rawSt ? statusVal : (lama ? lama.status_aktif : 'Aktif'),
+          diperbarui_pada: new Date().toISOString()
+        };
+        await sb.from('keluarga').upsert(savedKk, { onConflict: 'id' });
+        if (noKk || noWa || !lama) {
+          const patchPrib = { id_keluarga: idKk };
+          if (noKk) patchPrib.no_kk = noKk;
+          if (noWa) patchPrib.no_wa = noWa;
+          await sb.from('keluarga_pribadi').upsert(patchPrib, { onConflict: 'id_keluarga' });
+        }
+        if (perangkatFinal) {
+          await sb.from('tagihan').delete().eq('id_keluarga', idKk).lte('terbayar', 0).neq('status', 'Lunas');
+        }
+        if (lama) diperbarui++; else ditambah++;
+        kkByRumah[keyRumah] = savedKk;
+
+        if (statusVal !== 'Rumah Kosong') {
+          const wrgLama = (existingWrg || []).find(function (w) {
+            return w.id_keluarga === idKk && w.nama.toLowerCase() === namaWarga.toLowerCase();
+          });
+          const idWrg = wrgLama ? wrgLama.id : buatId('WRG');
+          await sb.from('warga').upsert({
+            id: idWrg,
+            id_keluarga: idKk,
+            nama: namaWarga,
+            jenis_kelamin: jk === 'P' ? 'P' : 'L',
+            hubungan_keluarga: hubungan,
+            setuju_whatsapp: setujuFinal,
+            rt: rt,
+            rw: rw,
+            status_aktif: savedKk.status_aktif
+          }, { onConflict: 'id' });
+          await sb.from('warga_pribadi').upsert({
+            id_warga: idWrg,
+            nik: nik,
+            tanggal_lahir: tglLahir,
+            no_wa: noWa
+          }, { onConflict: 'id_warga' });
+        }
+      }
+
+      return { ditambah: ditambah, diperbarui: diperbarui, gagal: [] };
+    },
+
+    'warga.eksporExcel': async function () {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const data = await handlers['warga.daftar']({});
+      const p = await bacaPengaturanMap();
+      const namaRt = p.nama_rt || 'RT 04';
+      const namaRw = p.nama_rw || 'RW 23';
+
+      const wargaByKk = {};
+      data.warga.forEach(function (w) {
+        if (!wargaByKk[w.idKeluarga]) wargaByKk[w.idKeluarga] = [];
+        wargaByKk[w.idKeluarga].push(w);
+      });
+
+      const header = [
+        'No', 'Blok', 'No_Rumah', 'Kepala_Keluarga', 'No_KK', 'No_NIK',
+        'Nama_Warga', 'JK', 'Tanggal_Lahir', 'Hubungan', 'Alamat',
+        'RT', 'RW', 'No_WA', 'Setuju_WA', 'Perangkat_RT', 'Status', 'ID_KK'
+      ];
+      const rows = [header];
+      let nomor = 1;
+
+      data.keluarga.forEach(function (kk) {
+        const anggota = (wargaByKk[kk.id] || []).slice().sort(function (a, b) {
+          const ak = String(a.hubunganKeluarga || '').toLowerCase() === 'kepala keluarga' ? 0 : 1;
+          const bk = String(b.hubunganKeluarga || '').toLowerCase() === 'kepala keluarga' ? 0 : 1;
+          return ak !== bk ? ak - bk : a.nama.localeCompare(b.nama);
+        });
+        if (anggota.length) {
+          anggota.forEach(function (w) {
+            rows.push([
+              nomor++, kk.blok, kk.noRumah, kk.kepalaKeluarga, String(kk.noKk || ''), String(w.nik || ''),
+              w.nama, w.jenisKelamin, w.tanggalLahir, w.hubunganKeluarga, kk.alamat,
+              kk.rt, kk.rw, String(w.noWa || kk.noWa || ''), w.setujuWhatsApp ? 'Ya' : 'Tidak',
+              kk.perangkatRt ? 'Ya' : 'Tidak', w.statusAktif || kk.statusAktif, kk.id
+            ]);
+          });
+        } else {
+          rows.push([
+            nomor++, kk.blok, kk.noRumah, kk.kepalaKeluarga, String(kk.noKk || ''), '',
+            kk.statusAktif === 'Rumah Kosong' ? 'Rumah Kosong' : kk.kepalaKeluarga, '', '',
+            kk.statusAktif === 'Rumah Kosong' ? '-' : 'Kepala Keluarga', kk.alamat,
+            kk.rt, kk.rw, String(kk.noWa || ''), kk.setujuWhatsApp ? 'Ya' : 'Tidak',
+            kk.perangkatRt ? 'Ya' : 'Tidak', kk.statusAktif, kk.id
+          ]);
+        }
+      });
+
+      const kkAktif = data.keluarga.filter(function (k) { return k.statusAktif === 'Aktif'; }).length;
+      const kkKosong = data.keluarga.filter(function (k) { return k.statusAktif === 'Rumah Kosong'; }).length;
+      const kkPerangkat = data.keluarga.filter(function (k) { return k.statusAktif === 'Aktif' && k.perangkatRt; }).length;
+      const wrgAktif = data.warga.filter(function (w) { return w.statusAktif === 'Aktif'; }).length;
+
+      const xlsxBase64 = buatXlsxGayaSapBase64('Data Warga', rows, {
+        judul: 'LAPORAN DATA WARGA — ' + namaRt + ' / ' + namaRw + ' RINDANG GARDEN',
+        subjudul: 'Tanggal Cetak: ' + tanggalHariIni() + '  |  Dicetak Oleh: ' + user.nama +
+          '  |  KK Aktif: ' + kkAktif + '  |  Rumah Kosong: ' + kkKosong + '  |  Perangkat RT: ' + kkPerangkat + '  |  Warga Aktif: ' + wrgAktif + ' Jiwa',
+        footer: 'TOTAL RINGKASAN:  ' + data.keluarga.length + ' Rumah / KK  •  ' + (rows.length - 1) + ' Baris Data Warga',
+        kolomTengah: [1, 2, 3, 8, 9, 12, 13, 15, 16, 17],
+        kolomTebal: [2, 3, 4],
+        kolomSetujuWa: 15,
+        kolomPerangkat: 16,
+        kolomStatus: 17
+      });
+
+      return {
+        namaFile: 'Laporan-Data-Warga-' + tanggalHariIni() + '.xlsx',
+        xlsxBase64: xlsxBase64,
+        rows: rows
+      };
+    },
+
+    // ============================================================
+    // MODUL 3 — IURAN & QRIS
+    // ============================================================
+    'iuran.daftarJenis': async function () {
+      const { data, error } = await sb.from('jenis_iuran').select('*').order('dibuat_pada', { ascending: true });
+      if (error) throw new Error(error.message);
+      return (data || []).map(function (j) {
+        return {
+          id: j.id,
+          nama: j.nama,
+          kategori: j.kategori,
+          nominalDefault: keAngka(j.nominal_default),
+          rt: j.rt || '04',
+          rw: j.rw || '23',
+          wajibBulanan: Boolean(j.wajib_bulanan),
+          aktif: Boolean(j.aktif),
+          keterangan: j.keterangan || ''
+        };
+      });
+    },
+
+    'iuran.simpanJenis': async function (data) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Bendahara']);
+      const nama = String((data && data.nama) || '').trim();
+      if (!nama) throw new Error('Nama jenis iuran wajib diisi.');
+      const id = data.id ? String(data.id) : buatId('JNS');
+      const { error } = await sb.from('jenis_iuran').upsert({
+        id: id,
+        nama: nama,
+        kategori: data.kategori || 'Keamanan',
+        nominal_default: keAngka(data.nominalDefault),
+        rt: String(data.rt || '04').trim(),
+        rw: String(data.rw || '23').trim(),
+        wajib_bulanan: keBoolean(data.wajibBulanan),
+        aktif: data.aktif !== false,
+        keterangan: String(data.keterangan || '').trim()
+      }, { onConflict: 'id' });
+      if (error) throw new Error(error.message);
+      await catatLog(user, 'SIMPAN_JENIS_IURAN', 'Iuran', id, 'Menyimpan jenis iuran ' + nama);
+      return { id: id };
+    },
+
+    'iuran.hapusJenis': async function (payload) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Bendahara']);
+      const { error } = await sb.from('jenis_iuran').delete().eq('id', payload.idJenis);
+      if (error) throw new Error('Jenis iuran tidak dapat dihapus karena masih memiliki data tagihan terkait.');
+      await catatLog(user, 'HAPUS_JENIS_IURAN', 'Iuran', payload.idJenis, 'Menghapus jenis iuran');
+      return { pesan: 'Jenis iuran berhasil dihapus.' };
+    },
+
+    'iuran.generateBulanan': async function (params) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Bendahara']);
+      const periode = String((params && params.periode) || periodeSekarang()).trim();
+      if (!/^\d{4}-\d{2}$/.test(periode)) throw new Error('Format periode harus YYYY-MM.');
+
+      const [{ data: semuaKk }, { data: semuaJenis }, { data: tagihanAda }] = await Promise.all([
+        sb.from('keluarga').select('*').eq('status_aktif', 'Aktif'),
+        sb.from('jenis_iuran').select('*').eq('aktif', true).eq('wajib_bulanan', true),
+        sb.from('tagihan').select('id_keluarga, id_jenis_iuran, periode').eq('periode', periode)
+      ]);
+
+      if (!semuaKk || !semuaKk.length) throw new Error('Tidak ada Kepala Keluarga berstatus Aktif.');
+      if (!semuaJenis || !semuaJenis.length) throw new Error('Tidak ada Jenis Iuran Aktif yang diset Bulanan Otomatis.');
+
+      const kunciAda = {};
+      (tagihanAda || []).forEach(function (t) {
+        kunciAda[t.id_keluarga + '|' + t.id_jenis_iuran + '|' + t.periode] = true;
+      });
+
+      const jatuhTempo = periode + '-10';
+      const statusAwal = tanggalHariIni() > jatuhTempo ? 'Menunggak' : 'Belum Bayar';
+      const barisBaru = [];
+      let dilewati = 0;
+      let dilewatiPerangkat = 0;
+
+      semuaKk.forEach(function (kk) {
+        if (kk.perangkat_rt) {
+          dilewatiPerangkat++;
+          return;
+        }
+        semuaJenis.forEach(function (ji) {
+          const jiRt = normKodeWilayah(ji.rt);
+          const kkRt = normKodeWilayah(kk.rt);
+          if (jiRt && kkRt && jiRt !== kkRt) return;
+          const key = kk.id + '|' + ji.id + '|' + periode;
+          if (kunciAda[key]) { dilewati++; return; }
+          const nom = keAngka(ji.nominal_default);
+          barisBaru.push({
+            id: buatId('TGH'),
+            id_keluarga: kk.id,
+            id_jenis_iuran: ji.id,
+            nama_iuran: ji.nama,
+            periode: periode,
+            nominal: nom,
+            terbayar: 0,
+            sisa: nom,
+            jatuh_tempo: jatuhTempo,
+            status: statusAwal,
+            rt: kk.rt || '04',
+            rw: kk.rw || '23'
+          });
+        });
+      });
+
+      if (barisBaru.length > 0) {
+        const { error } = await sb.from('tagihan').insert(barisBaru);
+        if (error) throw new Error(error.message);
+      }
+
+      await catatLog(user, 'GENERATE_TAGIHAN', 'Iuran', periode, 'Membuat ' + barisBaru.length + ' tagihan');
+      return { periode: periode, dibuat: barisBaru.length, dilewati: dilewati, dilewatiPerangkat: dilewatiPerangkat };
+    },
+
+    'iuran.perbaruiTunggakan': async function () {
+      await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Bendahara']);
+      const hariIni = tanggalHariIni();
+      const { data: belum } = await sb.from('tagihan').select('id, jatuh_tempo').eq('status', 'Belum Bayar');
+      const lewat = (belum || []).filter(function (t) { return t.jatuh_tempo && hariIni > t.jatuh_tempo; }).map(function (t) { return t.id; });
+      if (lewat.length > 0) {
+        await sb.from('tagihan').update({ status: 'Menunggak', diperbarui_pada: new Date().toISOString() }).in('id', lewat);
+      }
+      return { diperbaruiKeMenunggak: lewat.length };
+    },
+
+    'iuran.daftarTagihan': async function (filter) {
+      const sesi = await ambilSesiPengurus();
+      const periode = String((filter && filter.periode) || '').trim();
+      const status = String((filter && filter.status) || '').trim();
+      const cari = String((filter && filter.cari) || '').trim().toLowerCase();
+      const hariIni = tanggalHariIni();
+
+      const queries = [
+        bacaPengaturanMap(),
+        sb.from('keluarga').select('*'),
+        sb.from('tagihan').select('*')
+      ];
+      if (sesi) {
+        queries.push(sb.from('pembayaran').select('*').order('dibuat_pada', { ascending: false }));
+        queries.push(sb.from('keluarga_pribadi').select('*'));
+      }
+
+      const results = await Promise.all(queries);
+      const p = results[0];
+      const kkList = results[1].data || [];
+      const rawTagihan = results[2].data || [];
+      const rawPembayaran = sesi ? (results[3].data || []) : [];
+      const kkPribList = sesi ? (results[4].data || []) : [];
+
+      const kkMap = {};
+      kkList.forEach(function (k) { kkMap[k.id] = k; });
+      const kkPribMap = {};
+      kkPribList.forEach(function (pr) { kkPribMap[pr.id_keluarga] = pr; });
+
+      const menungguMap = {};
+      rawPembayaran.forEach(function (b) {
+        if (b.status_verifikasi === 'Menunggu Verifikasi') menungguMap[b.id_tagihan] = true;
+      });
+
+      let tagihan = rawTagihan.filter(function (t) {
+        const kk = kkMap[t.id_keluarga];
+        if (kk && kk.perangkat_rt && keAngka(t.sisa) > 0 && t.status !== 'Lunas') return false;
+        return true;
+      }).map(function (t) {
+        const st = menungguMap[t.id] ? 'Menunggu Verifikasi' : hitungStatusTagihan(t, hariIni);
+        return Object.assign({}, t, { statusAktual: st });
+      });
+
+      const belumLunasPerKk = {};
+      tagihan.forEach(function (t) {
+        const sisaVal = keAngka(t.sisa);
+        if (t.statusAktual === 'Lunas' || sisaVal <= 0) return;
+        const kk = kkMap[t.id_keluarga] || {};
+        if (!belumLunasPerKk[t.id_keluarga]) belumLunasPerKk[t.id_keluarga] = [];
+        belumLunasPerKk[t.id_keluarga].push({
+          id: t.id,
+          idKeluarga: t.id_keluarga,
+          kepalaKeluarga: kk.kepala_keluarga || '-',
+          blok: kk.blok || '',
+          noRumah: kk.no_rumah || '-',
+          namaIuran: t.nama_iuran,
+          periode: String(t.periode || '').substring(0, 7),
+          nominal: keAngka(t.nominal),
+          terbayar: keAngka(t.terbayar),
+          sisa: sisaVal,
+          status: t.statusAktual
+        });
+      });
+      Object.keys(belumLunasPerKk).forEach(function (idKk) {
+        belumLunasPerKk[idKk].sort(function (a, b) { return a.periode.localeCompare(b.periode); });
+      });
+
+      if (periode) {
+        tagihan = tagihan.filter(function (t) { return String(t.periode || '').substring(0, 7) === periode.substring(0, 7); });
+      }
+      if (status) {
+        tagihan = tagihan.filter(function (t) { return t.statusAktual === status; });
+      }
+
+      let hasil = tagihan.map(function (t) {
+        const kk = kkMap[t.id_keluarga] || {};
+        const pr = kkPribMap[t.id_keluarga] || {};
+        return {
+          id: t.id,
+          idKeluarga: t.id_keluarga,
+          kepalaKeluarga: kk.kepala_keluarga || '-',
+          blok: kk.blok || '',
+          noRumah: kk.no_rumah || '-',
+          noWa: sesi ? (pr.no_wa || '') : '',
+          setujuWhatsApp: Boolean(kk.setuju_whatsapp),
+          idJenisIuran: t.id_jenis_iuran,
+          namaIuran: t.nama_iuran,
+          periode: t.periode,
+          nominal: keAngka(t.nominal),
+          terbayar: keAngka(t.terbayar),
+          sisa: keAngka(t.sisa),
+          jatuhTempo: t.jatuh_tempo,
+          status: t.statusAktual,
+          rt: t.rt || '04',
+          rw: t.rw || '23'
+        };
+      });
+
+      hasil.sort(bandingkanBlokNoRumah);
+      if (cari) {
+        hasil = hasil.filter(function (x) {
+          return x.kepalaKeluarga.toLowerCase().indexOf(cari) > -1 ||
+            x.noRumah.toLowerCase().indexOf(cari) > -1 ||
+            x.blok.toLowerCase().indexOf(cari) > -1 ||
+            x.namaIuran.toLowerCase().indexOf(cari) > -1;
+        });
+      }
+
+      const pembayaran = rawPembayaran.map(function (b) {
+        const kk = kkMap[b.id_keluarga] || {};
+        return {
+          id: b.id,
+          idTagihan: b.id_tagihan,
+          idKeluarga: b.id_keluarga,
+          kepalaKeluarga: kk.kepala_keluarga || '-',
+          noRumah: (kk.blok ? (kk.blok + ' ') : '') + (kk.no_rumah || '-'),
+          periode: b.periode,
+          nominalBayar: keAngka(b.nominal_bayar),
+          metode: b.metode,
+          referensiTransaksi: b.referensi_transaksi || '',
+          buktiUrl: b.bukti_url || '',
+          catatanWarga: b.catatan_warga || '',
+          statusVerifikasi: b.status_verifikasi,
+          catatanBendahara: b.catatan_bendahara || '',
+          diverifikasiOleh: b.diverifikasi_oleh || '',
+          diverifikasiPada: b.diverifikasi_pada || '',
+          dibuatPada: b.dibuat_pada || ''
+        };
+      });
+
+      const qrisSrc = p.qris_url ? bentukCdnDrive(p.qris_url) : '';
+      return {
+        tagihan: hasil,
+        belumLunasPerKk: belumLunasPerKk,
+        pembayaran: pembayaran,
+        infoQris: {
+          qrisUrl: p.qris_url || '',
+          qrisImageSrc: qrisSrc,
+          namaMerchant: p.qris_nama_merchant || 'QRIS Resmi RT 04 / RW 23',
+          catatan: p.qris_catatan || 'Setelah transfer/scan QRIS, unggah bukti pembayaran agar Bendahara dapat mencocokkan mutasi.'
+        },
+        izinkanBayarSebagian: keBoolean(p.izinkan_bayar_sebagian),
+        bolehLihatRiwayat: Boolean(sesi),
+        bolehKelola: Boolean(sesi && ['Administrator', 'Ketua RW', 'Ketua RT', 'Bendahara'].indexOf(sesi.peran) > -1)
+      };
+    },
+
+    'iuran.kirimKonfirmasi': async function (data) {
+      if (!data || !data.idTagihan) throw new Error('Pilih tagihan terlebih dahulu.');
+      const { data: t, error: errT } = await sb.from('tagihan').select('*').eq('id', data.idTagihan).single();
+      if (errT || !t) throw new Error('Tagihan tidak ditemukan.');
+      if (keAngka(t.sisa) <= 0 || t.status === 'Lunas') throw new Error('Tagihan ini sudah lunas.');
+
+      const nominal = keAngka(data.nominalBayar);
+      if (nominal <= 0) throw new Error('Nominal pembayaran harus lebih dari Rp0.');
+      if (!data.buktiBase64) throw new Error('Bukti pembayaran wajib diunggah.');
+      const catatan = String(data.catatanWarga || '').trim();
+      if (!catatan) throw new Error('Catatan pembayaran wajib diisi.');
+
+      // Unggah bukti transfer ke Google Drive (folder BuktiPembayaran)
+      const up = await unggahFotoKeDrive(
+        data.buktiBase64,
+        data.buktiNamaFile || ('bukti-' + t.periode + '.jpg'),
+        data.buktiMimeType || 'image/jpeg',
+        'BuktiPembayaran'
+      );
+
+      const idByr = buatId('BYR');
+      const { error: errIns } = await sb.from('pembayaran').insert({
+        id: idByr,
+        id_tagihan: t.id,
+        id_keluarga: t.id_keluarga,
+        periode: t.periode,
+        nominal_bayar: nominal,
+        metode: data.metode || 'QRIS',
+        referensi_transaksi: String(data.referensiTransaksi || '').trim(),
+        bukti_url: up.urlDrive || up.cdnUrl || '',
+        catatan_warga: catatan,
+        status_verifikasi: 'Menunggu Verifikasi',
+        id_kas: '',
+        diverifikasi_oleh: ''
+      });
+      if (errIns) throw new Error(errIns.message);
+
+      const [{ data: kk }, p] = await Promise.all([
+        sb.from('keluarga').select('kepala_keluarga, blok, no_rumah').eq('id', t.id_keluarga).maybeSingle(),
+        bacaPengaturanMap()
+      ]);
+
+      const labelRumah = kk ? ((kk.blok ? (kk.blok + ' ') : '') + (kk.no_rumah || '-')) : '-';
+      const pesanWa =
+        '*KONFIRMASI PEMBAYARAN IURAN ' + (p.nama_rt || 'RT 04') + '*\n\n' +
+        'ID Konfirmasi: ' + idByr + '\n' +
+        'Warga: ' + ((kk && kk.kepala_keluarga) || '-') + ' (' + labelRumah + ')\n' +
+        'Jenis Iuran: ' + t.nama_iuran + ' (' + formatPeriodeIndo(t.periode) + ')\n' +
+        'Nominal: ' + formatRupiah(nominal) + '\n' +
+        'Catatan: ' + catatan + '\n\n' +
+        'Bukti pembayaran telah diunggah melalui Portal Digital RT04/RW23. Mohon verifikasi Bendahara. Terima kasih.';
+
+      const waBendahara = normWa(p.wa_bendahara || '');
+      const waUrl = waBendahara
+        ? ('https://wa.me/' + waBendahara + '?text=' + encodeURIComponent(pesanWa))
+        : ('https://wa.me/?text=' + encodeURIComponent(pesanWa));
+
+      return {
+        id: idByr,
+        waBendahara: waBendahara,
+        waKonfirmasiUrl: waUrl
+      };
+    },
+
+    'iuran.detailPembayaran': async function (payload) {
+      const sesi = await wajibPengurus();
+      const { data: b, error } = await sb.from('pembayaran').select('*').eq('id', payload.idPembayaran).single();
+      if (error || !b) throw new Error('Data pembayaran tidak ditemukan.');
+
+      const [{ data: t }, { data: kk }, { data: pr }] = await Promise.all([
+        sb.from('tagihan').select('*').eq('id', b.id_tagihan).maybeSingle(),
+        sb.from('keluarga').select('*').eq('id', b.id_keluarga).maybeSingle(),
+        sb.from('keluarga_pribadi').select('*').eq('id_keluarga', b.id_keluarga).maybeSingle()
+      ]);
+
+      let buktiSrc = '';
+      if (b.bukti_url) {
+        const fid = ekstrakIdDrive(b.bukti_url);
+        if (fid && window.GAS_API_URL) {
+          try {
+            const resImg = await panggilGasBridge('drive.ambilGambar', { fileId: fid });
+            buktiSrc = (resImg && resImg.dataUrl) || bentukCdnDrive(b.bukti_url, fid);
+          } catch (_e) {
+            buktiSrc = bentukCdnDrive(b.bukti_url, fid);
+          }
+        } else {
+          buktiSrc = bentukCdnDrive(b.bukti_url);
+        }
+      }
+
+      return {
+        id: b.id,
+        idTagihan: b.id_tagihan,
+        idKeluarga: b.id_keluarga,
+        kepalaKeluarga: (kk && kk.kepala_keluarga) || '-',
+        noRumah: kk ? ((kk.blok ? (kk.blok + ' ') : '') + (kk.no_rumah || '-')) : '-',
+        alamat: (kk && kk.alamat) || '',
+        noWa: (pr && pr.no_wa) || '',
+        namaIuran: (t && t.nama_iuran) || 'Keamanan',
+        periode: b.periode,
+        nominalTagihan: t ? keAngka(t.nominal) : keAngka(b.nominal_bayar),
+        terbayarTagihan: t ? keAngka(t.terbayar) : 0,
+        sisaTagihan: t ? keAngka(t.sisa) : 0,
+        statusTagihan: t ? t.status : '-',
+        nominalBayar: keAngka(b.nominal_bayar),
+        metode: b.metode,
+        referensiTransaksi: b.referensi_transaksi || '',
+        catatanWarga: b.catatan_warga || '',
+        buktiUrl: b.bukti_url || '',
+        buktiImageSrc: buktiSrc,
+        statusVerifikasi: b.status_verifikasi,
+        catatanBendahara: b.catatan_bendahara || '',
+        diverifikasiOleh: b.diverifikasi_oleh || '',
+        diverifikasiPada: b.diverifikasi_pada || '',
+        idKas: b.id_kas || '',
+        dibuatPada: b.dibuat_pada || '',
+        bolehVerifikasi: ['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW'].indexOf(sesi.peran) > -1
+      };
+    },
+
+    'iuran.verifikasi': async function (payload) {
+      const user = await wajibPengurus(['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW']);
+      const setujui = keBoolean(payload.disetujui);
+      const { data: b, error: errB } = await sb.from('pembayaran').select('*').eq('id', payload.idPembayaran).single();
+      if (errB || !b) throw new Error('Data pembayaran tidak ditemukan.');
+      if (b.status_verifikasi !== 'Menunggu Verifikasi') throw new Error('Pembayaran ini sudah diverifikasi sebelumnya.');
+
+      const { data: t, error: errT } = await sb.from('tagihan').select('*').eq('id', b.id_tagihan).single();
+      if (errT || !t) throw new Error('Tagihan terkait tidak ditemukan.');
+
+      const now = new Date().toISOString();
+      if (!setujui) {
+        await sb.from('pembayaran').update({
+          status_verifikasi: 'Ditolak',
+          catatan_bendahara: String(payload.catatanBendahara || 'Ditolak oleh Bendahara'),
+          diverifikasi_oleh: user.nama,
+          diverifikasi_pada: now
+        }).eq('id', b.id);
+
+        const stPulih = tanggalHariIni() > (t.jatuh_tempo || (t.periode + '-10')) ? 'Menunggak' : 'Belum Bayar';
+        await sb.from('tagihan').update({
+          status: keAngka(t.sisa) <= 0 ? 'Lunas' : stPulih,
+          diperbarui_pada: now
+        }).eq('id', t.id);
+
+        await catatLog(user, 'TOLAK_PEMBAYARAN', 'Iuran', b.id, 'Menolak pembayaran ' + b.id);
+        return { statusVerifikasi: 'Ditolak' };
+      }
+
+      const [{ data: kk }, { data: pr }] = await Promise.all([
+        sb.from('keluarga').select('*').eq('id', b.id_keluarga).maybeSingle(),
+        sb.from('keluarga_pribadi').select('*').eq('id_keluarga', b.id_keluarga).maybeSingle()
+      ]);
+
+      const nomBayar = keAngka(b.nominal_bayar);
+      const terbayarBaru = keAngka(t.terbayar) + nomBayar;
+      const sisaBaru = Math.max(0, keAngka(t.nominal) - terbayarBaru);
+      const statusTagihanBaru = sisaBaru <= 0 ? 'Lunas' : (tanggalHariIni() > (t.jatuh_tempo || (t.periode + '-10')) ? 'Menunggak' : 'Belum Bayar');
+
+      let idKas = b.id_kas || '';
+      if (!idKas) {
+        idKas = buatId('KAS');
+        const labelRumah = kk ? ((kk.blok ? ('Blok ' + kk.blok + ' ') : '') + 'No. ' + (kk.no_rumah || '-')) : '';
+        await sb.from('kas').insert({
+          id: idKas,
+          tanggal: tanggalHariIni(),
+          jenis: 'Pemasukan',
+          kategori: t.nama_iuran || 'Keamanan',
+          keterangan: (t.nama_iuran || 'Iuran') + ' (' + formatPeriodeIndo(t.periode) + ') — ' + ((kk && kk.kepala_keluarga) || '-') + (labelRumah ? (' (' + labelRumah + ')') : ''),
+          nominal: nomBayar,
+          rt: t.rt || '04',
+          rw: t.rw || '23',
+          bukti_url: b.bukti_url || '',
+          id_referensi: b.id,
+          dicatat_oleh: user.nama
+        });
+      }
+
+      await Promise.all([
+        sb.from('pembayaran').update({
+          status_verifikasi: 'Disetujui',
+          catatan_bendahara: String(payload.catatanBendahara || 'Disetujui & dicatat ke Kas'),
+          diverifikasi_oleh: user.nama,
+          diverifikasi_pada: now,
+          id_kas: idKas
+        }).eq('id', b.id),
+        sb.from('tagihan').update({
+          terbayar: terbayarBaru,
+          sisa: sisaBaru,
+          status: statusTagihanBaru,
+          diperbarui_pada: now
+        }).eq('id', t.id)
+      ]);
+
+      const noWaWarga = normWa((pr && pr.no_wa) || '');
+      const pesanLunas =
+        '*BUKTI VERIFIKASI PEMBAYARAN IURAN RT 04 / RW 23*\n\n' +
+        'Terima kasih Bapak/Ibu *' + ((kk && kk.kepala_keluarga) || 'Warga') + '*,\n' +
+        'Pembayaran iuran Anda telah *DIVERIFIKASI & LUNAS*:\n\n' +
+        '• Jenis: ' + t.nama_iuran + '\n' +
+        '• Periode: ' + formatPeriodeIndo(t.periode) + '\n' +
+        '• Nominal: ' + formatRupiah(nomBayar) + '\n' +
+        '• Status: *' + statusTagihanBaru.toUpperCase() + '*\n' +
+        '• Diverifikasi oleh: ' + user.nama + '\n\n' +
+        '— Pengurus RT 04 / RW 23 Rindang Garden';
+
+      const waLunasUrl = noWaWarga
+        ? ('https://wa.me/' + noWaWarga + '?text=' + encodeURIComponent(pesanLunas))
+        : '';
+
+      await catatLog(user, 'VERIFIKASI_PEMBAYARAN', 'Iuran', b.id, 'Menyetujui pembayaran ' + b.id);
+      return {
+        statusVerifikasi: 'Disetujui',
+        statusTagihan: statusTagihanBaru,
+        idKas: idKas,
+        waKonfirmasiLunasUrl: waLunasUrl
+      };
+    },
+
+    'iuran.catatTunai': async function (payload) {
+      const user = await wajibPengurus(['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW']);
+      const { data: t, error } = await sb.from('tagihan').select('*').eq('id', payload.idTagihan).single();
+      if (error || !t) throw new Error('Tagihan tidak ditemukan.');
+      const nom = keAngka(payload.nominalBayar);
+      if (nom <= 0) throw new Error('Nominal harus lebih dari 0.');
+
+      const { data: kk } = await sb.from('keluarga').select('*').eq('id', t.id_keluarga).maybeSingle();
+      const idByr = buatId('BYR');
+      const idKas = buatId('KAS');
+      const now = new Date().toISOString();
+      const terbayarBaru = keAngka(t.terbayar) + nom;
+      const sisaBaru = Math.max(0, keAngka(t.nominal) - terbayarBaru);
+      const stBaru = sisaBaru <= 0 ? 'Lunas' : 'Belum Bayar';
+
+      await sb.from('kas').insert({
+        id: idKas,
+        tanggal: tanggalHariIni(),
+        jenis: 'Pemasukan',
+        kategori: t.nama_iuran || 'Keamanan',
+        keterangan: (t.nama_iuran || 'Iuran') + ' Tunai (' + formatPeriodeIndo(t.periode) + ') — ' + ((kk && kk.kepala_keluarga) || '-'),
+        nominal: nom,
+        rt: t.rt || '04',
+        rw: t.rw || '23',
+        id_referensi: idByr,
+        dicatat_oleh: user.nama
+      });
+
+      await sb.from('pembayaran').insert({
+        id: idByr,
+        id_tagihan: t.id,
+        id_keluarga: t.id_keluarga,
+        periode: t.periode,
+        nominal_bayar: nom,
+        metode: 'Tunai',
+        catatan_warga: String(payload.catatan || 'Diterima tunai'),
+        status_verifikasi: 'Disetujui',
+        diverifikasi_oleh: user.nama,
+        diverifikasi_pada: now,
+        id_kas: idKas
+      });
+
+      await sb.from('tagihan').update({
+        terbayar: terbayarBaru,
+        sisa: sisaBaru,
+        status: stBaru,
+        diperbarui_pada: now
+      }).eq('id', t.id);
+
+      return { statusTagihan: stBaru, idKas: idKas };
+    },
+
+    // ============================================================
+    // MODUL 4 — PENGINGAT WHATSAPP
+    // ============================================================
+    'wa.daftar': async function (filter) {
+      await wajibPengurus();
+      const per = String((filter && filter.periode) || periodeSekarang()).trim();
+      const tagihanRes = await handlers['iuran.daftarTagihan']({ periode: per });
+      const p = await bacaPengaturanMap();
+      const { data: riwayat } = await sb.from('riwayat_wa').select('*').order('waktu', { ascending: false }).limit(50);
+
+      const daftar = tagihanRes.tagihan.filter(function (t) { return t.status !== 'Lunas' && t.sisa > 0; }).map(function (t) {
+        const pesan = 'Yth. Bapak/Ibu *' + t.kepalaKeluarga + '* (' + (t.blok ? t.blok + ' ' : '') + t.noRumah + '),\n\n' +
+          'Pengingat ramah iuran *' + t.namaIuran + '* periode *' + formatPeriodeIndo(t.periode) + '* sebesar *' + formatRupiah(t.sisa) + '*.\n' +
+          'Pembayaran dapat dilakukan via QRIS di Portal Digital ' + (p.nama_rt || 'RT 04') + '. Terima kasih.';
+        const waClean = normWa(t.noWa);
+        return Object.assign({}, t, {
+          waUrl: waClean ? ('https://wa.me/' + waClean + '?text=' + encodeURIComponent(pesan)) : ''
+        });
+      });
+
+      return {
+        periode: per,
+        daftar: daftar,
+        riwayat: riwayat || [],
+        statusCloud: {
+          siap: false,
+          templateNama: p.wa_template_nama || '',
+          jedaHari: keAngka(p.wa_jeda_pengingat_hari || 7),
+          alasanBelumSiap: 'Menggunakan pengiriman WhatsApp manual 1-klik (gratis tanpa biaya Cloud API).'
+        }
+      };
+    },
+
+    'wa.catatManual': async function (payload) {
+      const user = await wajibPengurus();
+      await sb.from('riwayat_wa').insert({
+        id: buatId('WA'),
+        id_keluarga: String(payload.idKeluarga || ''),
+        id_tagihan: String(payload.idTagihan || ''),
+        periode: String(payload.periode || ''),
+        no_wa: normWa(payload.noWa),
+        jenis_kirim: 'Manual',
+        status: 'Tautan Dibuka',
+        pesan_ringkas: 'Pengingat manual dibuka oleh ' + user.nama,
+        oleh: user.nama
+      });
+      return { ok: true };
+    },
+
+    // ============================================================
+    // MODUL 5 — KAS RT/RW & SETOR RW
+    // ============================================================
+    'kas.laporan': async function (filter) {
+      const sesi = await ambilSesiPengurus();
+      const mode = String((filter && filter.mode) || 'bulanan');
+      const periode = String((filter && filter.periode) || periodeSekarang()).substring(0, 7);
+      const tahun = String((filter && filter.tahun) || periode.substring(0, 4));
+
+      const [p, { data: semuaKas }] = await Promise.all([
+        bacaPengaturanMap(),
+        sb.from('kas').select('*').order('tanggal', { ascending: true })
+      ]);
+
+      const kasUangLama = keAngka(p.kas_uang_lama || 0);
+      const saldoAwalDasar = keAngka(p.saldo_awal_kas || 0) + kasUangLama;
+
+      let sebelumIn = 0;
+      let sebelumOut = 0;
+      const transaksiPeriode = [];
+
+      (semuaKas || []).forEach(function (k) {
+        const tgl = String(k.tanggal || '');
+        const nom = keAngka(k.nominal);
+        if (mode === 'bulanan') {
+          const ym = tgl.substring(0, 7);
+          if (ym < periode) {
+            if (k.jenis === 'Pemasukan') sebelumIn += nom; else sebelumOut += nom;
+          } else if (ym === periode) {
+            transaksiPeriode.push(k);
+          }
+        } else if (mode === 'tahunan') {
+          const y = tgl.substring(0, 4);
+          if (y < tahun) {
+            if (k.jenis === 'Pemasukan') sebelumIn += nom; else sebelumOut += nom;
+          } else if (y === tahun) {
+            transaksiPeriode.push(k);
+          }
+        } else {
+          transaksiPeriode.push(k);
+        }
+      });
+
+      const saldoAwal = mode === 'semua' ? saldoAwalDasar : (saldoAwalDasar + sebelumIn - sebelumOut);
+      let totalIn = 0;
+      let totalOut = 0;
+      const kategoriMap = {};
+
+      const transaksiFormatted = transaksiPeriode.slice().reverse().map(function (k) {
+        const nom = keAngka(k.nominal);
+        if (k.jenis === 'Pemasukan') totalIn += nom; else totalOut += nom;
+        const keyKat = k.jenis + '|' + (k.kategori || 'Lainnya');
+        if (!kategoriMap[keyKat]) kategoriMap[keyKat] = { jenis: k.jenis, kategori: k.kategori || 'Lainnya', total: 0, jumlah: 0 };
+        kategoriMap[keyKat].total += nom;
+        kategoriMap[keyKat].jumlah += 1;
+        return {
+          id: k.id,
+          tanggal: k.tanggal,
+          jenis: k.jenis,
+          kategori: k.kategori,
+          keterangan: k.keterangan,
+          nominal: nom,
+          rt: k.rt || '04',
+          rw: k.rw || '23',
+          buktiUrl: k.bukti_url || '',
+          dicatatOleh: k.dicatat_oleh || ''
+        };
+      });
+
+      const filterRw = mode === 'bulanan' ? { periode: periode } : (mode === 'tahunan' ? { tahun: tahun } : {});
+      const rekapRwPeriode = await hitungRekapSetorRwInternal(filterRw);
+      const rekapRwTotal = mode === 'semua' ? rekapRwPeriode : await hitungRekapSetorRwInternal({});
+
+      const saldoAkhir = saldoAwal + totalIn - totalOut;
+      const saldoKasBersih = saldoAkhir - rekapRwTotal.setorRw - rekapRwTotal.honorPenagih;
+
+      return {
+        mode: mode,
+        periode: mode === 'bulanan' ? periode : (mode === 'tahunan' ? tahun : 'Semua'),
+        kasUangLama: kasUangLama,
+        saldoAwal: saldoAwal,
+        totalPemasukan: totalIn,
+        totalPengeluaran: totalOut,
+        saldoAkhir: saldoAkhir,
+        setorRw: rekapRwPeriode.setorRw,
+        honorPenagih: rekapRwPeriode.honorPenagih,
+        jumlahRumahLunas: rekapRwPeriode.jumlahRumahLunas,
+        tarifSetorRw: rekapRwPeriode.tarifSetorRw,
+        tarifHonorPenagih: rekapRwPeriode.tarifHonorPenagih,
+        totalPotonganRwPenagih: rekapRwTotal.setorRw + rekapRwTotal.honorPenagih,
+        saldoKasBersih: saldoKasBersih,
+        rekapKategori: Object.keys(kategoriMap).map(function (x) { return kategoriMap[x]; }),
+        transaksi: transaksiFormatted,
+        bolehCatat: Boolean(sesi && ['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW'].indexOf(sesi.peran) > -1)
+      };
+    },
+
+    'kas.tambah': async function (data) {
+      const user = await wajibPengurus(['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW']);
+      const nom = keAngka(data.nominal);
+      if (nom <= 0) throw new Error('Nominal harus lebih dari Rp0.');
+      let buktiUrl = '';
+      if (data.buktiBase64) {
+        const up = await unggahFotoKeDrive(data.buktiBase64, 'bukti-kas-' + Date.now() + '.jpg', data.buktiMimeType, 'Pengaturan');
+        buktiUrl = up.cdnUrl || up.urlDrive || '';
+      }
+      const id = buatId('KAS');
+      const { error } = await sb.from('kas').insert({
+        id: id,
+        tanggal: data.tanggal || tanggalHariIni(),
+        jenis: data.jenis === 'Pengeluaran' ? 'Pengeluaran' : 'Pemasukan',
+        kategori: String(data.kategori || 'Operasional').trim(),
+        keterangan: String(data.keterangan || '').trim(),
+        nominal: nom,
+        rt: String(data.rt || '04'),
+        rw: String(data.rw || '23'),
+        bukti_url: buktiUrl,
+        dicatat_oleh: user.nama
+      });
+      if (error) throw new Error(error.message);
+      await catatLog(user, 'TAMBAH_KAS', 'Kas', id, 'Mencatat ' + data.jenis + ' ' + formatRupiah(nom));
+      return { id: id };
+    },
+
+    'kas.simpanUangLama': async function (payload) {
+      const user = await wajibPengurus(['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW']);
+      await simpanPengaturanMap({ kas_uang_lama: keAngka(payload.nominal) }, user.nama);
+      return { ok: true };
+    },
+
+    'setorrw.rekap': async function (filter) {
+      const user = await wajibPengurus();
+      const r = await hitungRekapSetorRwInternal(filter || {});
+      r.bolehEdit = ['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW'].indexOf(user.peran) > -1;
+      return r;
+    },
+
+    'setorrw.simpanTarif': async function (data) {
+      const user = await wajibPengurus(['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW']);
+      await simpanPengaturanMap({
+        tarif_setor_rw: keAngka(data.tarifSetorRw),
+        tarif_honor_penagih: keAngka(data.tarifHonorPenagih),
+        saldo_awal_kas: keAngka(data.saldoLama)
+      }, user.nama);
+      return { ok: true };
+    },
+
+    'kas.eksporExcel': async function (filter) {
+      const lap = await handlers['kas.laporan'](filter || {});
+      const p = await bacaPengaturanMap();
+      const labelPeriode = /^\d{4}-\d{2}$/.test(lap.periode) ? formatPeriodeIndo(lap.periode) : lap.periode;
+
+      const header = ['No', 'Tanggal', 'Jenis', 'Kategori', 'Keterangan', 'Nominal (Rp)', 'Dicatat Oleh'];
+      const rows = [header];
+      lap.transaksi.forEach(function (t, i) {
+        rows.push([i + 1, t.tanggal, t.jenis, t.kategori, t.keterangan, keAngka(t.nominal), t.dicatatOleh || '-']);
+      });
+      rows.push(['', '', '', '', '', '', '']);
+      rows.push(['', '', '', '', 'Kas Uang Lama', keAngka(lap.kasUangLama), '']);
+      rows.push(['', '', '', '', 'Saldo Awal Periode', keAngka(lap.saldoAwal), '']);
+      rows.push(['', '', '', '', 'Total Pemasukan', keAngka(lap.totalPemasukan), '']);
+      rows.push(['', '', '', '', 'Total Pengeluaran', keAngka(lap.totalPengeluaran), '']);
+      rows.push(['', '', '', '', 'Setor ke RW (' + lap.jumlahRumahLunas + ' rumah)', keAngka(lap.setorRw), '']);
+      rows.push(['', '', '', '', 'Honor Penagih (' + lap.jumlahRumahLunas + ' rumah)', keAngka(lap.honorPenagih), '']);
+      rows.push(['', '', '', '', 'TOTAL SALDO KAS BERSIH', keAngka(lap.saldoKasBersih), '']);
+
+      const xlsxBase64 = buatXlsxGayaSapBase64('Laporan Kas', rows, {
+        judul: 'LAPORAN KAS ' + (p.nama_rt || 'RT 04') + ' / ' + (p.nama_rw || 'RW 23') + ' RINDANG GARDEN — ' + String(labelPeriode).toUpperCase(),
+        subjudul: 'Periode: ' + labelPeriode + '  |  Dicetak pada: ' + tanggalHariIni() + '  |  Transaksi: ' + lap.transaksi.length +
+          '  |  Pemasukan: ' + formatRupiah(lap.totalPemasukan) + '  |  Pengeluaran: ' + formatRupiah(lap.totalPengeluaran) + '  |  Saldo Kas Bersih: ' + formatRupiah(lap.saldoKasBersih),
+        footer: 'RINGKASAN KAS (' + labelPeriode + '):  Saldo Kas Bersih ' + formatRupiah(lap.saldoKasBersih),
+        jumlahBarisTransaksi: lap.transaksi.length,
+        kolomTengah: [1, 2, 3],
+        kolomKanan: [6],
+        kolomRupiah: [6],
+        kolomTebal: [4, 6],
+        kolomJenisKas: 3
+      });
+
+      return {
+        namaFile: 'Laporan-Kas-' + lap.periode + '.xlsx',
+        xlsxBase64: xlsxBase64,
+        rows: rows
+      };
+    },
+
+    'kas.eksporPdf': async function (filter) {
+      const lap = await handlers['kas.laporan'](filter || {});
+      const p = await bacaPengaturanMap();
+      const labelPeriode = /^\d{4}-\d{2}$/.test(lap.periode) ? formatPeriodeIndo(lap.periode) : lap.periode;
+
+      const rowsHtml = lap.transaksi.map(function (t, i) {
+        return '<tr style="background:' + (i % 2 === 0 ? '#ffffff' : '#f2f6fa') + ';">' +
+          '<td style="text-align:center;">' + (i + 1) + '</td>' +
+          '<td style="text-align:center;">' + t.tanggal + '</td>' +
+          '<td style="text-align:center;font-weight:bold;color:' + (t.jenis === 'Pemasukan' ? '#166534' : '#991b1b') + ';">' + t.jenis + '</td>' +
+          '<td>' + t.kategori + '</td>' +
+          '<td>' + t.keterangan + '</td>' +
+          '<td style="text-align:right;font-weight:bold;">' + formatRupiah(t.nominal) + '</td>' +
+          '</tr>';
+      }).join('');
+
+      const htmlCetak = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Laporan Kas ' + labelPeriode + '</title>' +
+        '<style>body{font-family:Calibri,Arial,sans-serif;font-size:12px;color:#1f2937;padding:24px;}' +
+        '.kop{background:#0f2942;color:#fff;padding:14px 18px;border-radius:8px 8px 0 0;}' +
+        '.sub{background:#e8f0f8;color:#1e3a5f;padding:8px 18px;margin-bottom:14px;border-radius:0 0 8px 8px;font-size:11px;}' +
+        'table{width:100%;border-collapse:collapse;margin-top:8px;}th{background:#1b365d;color:#fff;padding:8px;border:1px solid #cbd5e1;}' +
+        'td{padding:7px 8px;border:1px solid #d5dee8;}.sum{margin-top:14px;max-width:360px;margin-left:auto;}</style></head><body>' +
+        '<div class="kop"><h2 style="margin:0;font-size:16px;">LAPORAN KAS ' + (p.nama_rt || 'RT 04') + ' / ' + (p.nama_rw || 'RW 23') + ' RINDANG GARDEN</h2></div>' +
+        '<div class="sub">Periode: <strong>' + labelPeriode + '</strong> &bull; Tanggal Cetak: ' + tanggalHariIni() + '</div>' +
+        '<table><thead><tr><th>No</th><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th></tr></thead><tbody>' +
+        (rowsHtml || '<tr><td colspan="6" style="text-align:center;">Belum ada transaksi pada periode ini.</td></tr>') +
+        '</tbody></table>' +
+        '<table class="sum"><tbody>' +
+        '<tr><td>Saldo Awal Periode</td><td style="text-align:right;">' + formatRupiah(lap.saldoAwal) + '</td></tr>' +
+        '<tr><td>Total Pemasukan</td><td style="text-align:right;">' + formatRupiah(lap.totalPemasukan) + '</td></tr>' +
+        '<tr><td>Total Pengeluaran</td><td style="text-align:right;">' + formatRupiah(lap.totalPengeluaran) + '</td></tr>' +
+        '<tr><td>Setor ke RW (' + lap.jumlahRumahLunas + ' rumah)</td><td style="text-align:right;">-' + formatRupiah(lap.setorRw) + '</td></tr>' +
+        '<tr><td>Honor Penagih (' + lap.jumlahRumahLunas + ' rumah)</td><td style="text-align:right;">-' + formatRupiah(lap.honorPenagih) + '</td></tr>' +
+        '<tr style="background:#dbeafe;font-weight:bold;"><td>TOTAL SALDO KAS BERSIH</td><td style="text-align:right;">' + formatRupiah(lap.saldoKasBersih) + '</td></tr>' +
+        '</tbody></table></body></html>';
+
+      return {
+        namaFile: 'Laporan-Kas-' + lap.periode + '.pdf',
+        htmlCetak: htmlCetak
+      };
+    },
+
+    // ============================================================
+    // MODUL 7 — INFORMASI, AGENDA & GALERI PHOTO (FOTO DI GOOGLE DRIVE)
+    // ============================================================
+    'info.daftar': async function () {
+      const sesi = await ambilSesiPengurus();
+      const [p, { data: pgmList }, { data: agdList }] = await Promise.all([
+        bacaPengaturanMap(),
+        sb.from('pengumuman').select('*').order('pinned', { ascending: false }).order('dibuat_pada', { ascending: false }),
+        sb.from('agenda').select('*').order('tanggal', { ascending: true })
+      ]);
+
+      const labelRt = String(p.nama_rt || 'RT04').replace(/\s+/g, '');
+      const waGrupUrl = p.wa_grup_url || 'https://chat.whatsapp.com/0sbDNfLkFNyFJrIWzLNMKI?mode=gi_t';
+
+      const pengumuman = (pgmList || []).map(function (x) {
+        const teks = '*' + x.judul + '*\n\n' + x.isi + '\n\n— Info ' + labelRt;
+        return {
+          id: x.id,
+          judul: x.judul,
+          isi: x.isi,
+          kategori: x.kategori,
+          rt: x.rt || '04',
+          rw: x.rw || '23',
+          pinned: Boolean(x.pinned),
+          dibuatOleh: x.dibuat_oleh || '',
+          dibuatPada: String(x.dibuat_pada || '').substring(0, 10),
+          waShareText: teks,
+          waShareUrl: 'https://wa.me/?text=' + encodeURIComponent(teks)
+        };
+      });
+
+      const agenda = (agdList || []).map(function (a) {
+        let penutup = String(a.deskripsi || '').trim();
+        if (!penutup) penutup = 'Undangan Bagi Seluruh Warga ' + labelRt;
+        else if (penutup.toUpperCase().indexOf('RT') === -1) penutup += ' ' + labelRt;
+        const teks = '*Agenda: ' + a.judul + '*\n' +
+          'Tanggal: ' + a.tanggal + '\n' +
+          'Waktu: ' + (a.waktu_mulai || '-') + (a.waktu_selesai ? ' - ' + a.waktu_selesai : '') + ' WIB\n' +
+          'Lokasi: ' + (a.lokasi || '-') + '\n\n' +
+          penutup;
+        return {
+          id: a.id,
+          judul: a.judul,
+          kategori: a.kategori,
+          tanggal: a.tanggal,
+          waktuMulai: a.waktu_mulai || '',
+          waktuSelesai: a.waktu_selesai || '',
+          lokasi: a.lokasi || '',
+          deskripsi: a.deskripsi || '',
+          rt: a.rt || '04',
+          rw: a.rw || '23',
+          dibuatOleh: a.dibuat_oleh || '',
+          waShareText: teks,
+          waShareUrl: 'https://wa.me/?text=' + encodeURIComponent(teks)
+        };
+      });
+
+      return {
+        pengumuman: pengumuman,
+        agenda: agenda,
+        waGrupUrl: sesi ? waGrupUrl : '',
+        bolehKirimWa: Boolean(sesi),
+        bolehKelola: Boolean(sesi && ['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris'].indexOf(sesi.peran) > -1)
+      };
+    },
+
+    'info.simpanPengumuman': async function (data) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const id = data.id ? String(data.id) : buatId('PGM');
+      const { error } = await sb.from('pengumuman').upsert({
+        id: id,
+        judul: String(data.judul || '').trim(),
+        isi: String(data.isi || '').trim(),
+        kategori: data.kategori || 'Umum',
+        pinned: keBoolean(data.pinned),
+        dibuat_oleh: user.nama,
+        diperbarui_pada: new Date().toISOString()
+      }, { onConflict: 'id' });
+      if (error) throw new Error(error.message);
+      return { id: id };
+    },
+
+    'info.hapusPengumuman': async function (payload) {
+      await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      await sb.from('pengumuman').delete().eq('id', payload.id);
+      return { ok: true };
+    },
+
+    'info.simpanAgenda': async function (data) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const id = data.id ? String(data.id) : buatId('AGD');
+      const { error } = await sb.from('agenda').upsert({
+        id: id,
+        judul: String(data.judul || '').trim(),
+        kategori: data.kategori || 'Kegiatan Warga',
+        tanggal: String(data.tanggal || '').trim(),
+        waktu_mulai: String(data.waktuMulai || '').trim(),
+        waktu_selesai: String(data.waktuSelesai || '').trim(),
+        lokasi: String(data.lokasi || '').trim(),
+        deskripsi: String(data.deskripsi || '').trim(),
+        dibuat_oleh: user.nama
+      }, { onConflict: 'id' });
+      if (error) throw new Error(error.message);
+      return { id: id };
+    },
+
+    'info.hapusAgenda': async function (payload) {
+      await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      await sb.from('agenda').delete().eq('id', payload.id);
+      return { ok: true };
+    },
+
+    'galeri.daftar': async function (filter) {
+      const sesi = await ambilSesiPengurus();
+      const q = String((filter && filter.cari) || '').trim().toLowerCase();
+      const kat = String((filter && filter.kategori) || '').trim();
+
+      const { data, error } = await sb
+        .from('galeri_foto')
+        .select('*')
+        .order('tanggal', { ascending: false })
+        .order('dibuat_pada', { ascending: false });
+      if (error) throw new Error(error.message);
+
+      let list = (data || []).map(function (item) {
+        const fid = item.drive_file_id || ekstrakIdDrive(item.foto_url);
+        return {
+          id: item.id,
+          judul: item.judul,
+          kategori: item.kategori || 'Kegiatan Warga',
+          tanggal: item.tanggal || '',
+          keterangan: item.keterangan || '',
+          fotoSrc: bentukCdnDrive(item.foto_url, fid),
+          driveFileId: fid,
+          rt: item.rt || '04',
+          rw: item.rw || '23',
+          dibuatOleh: item.dibuat_oleh || ''
+        };
+      });
+
+      if (kat) list = list.filter(function (x) { return x.kategori === kat; });
+      if (q) {
+        list = list.filter(function (x) {
+          return x.judul.toLowerCase().indexOf(q) > -1 ||
+            x.keterangan.toLowerCase().indexOf(q) > -1 ||
+            x.kategori.toLowerCase().indexOf(q) > -1;
+        });
+      }
+
+      return { foto: list, bolehKelola: Boolean(sesi) };
+    },
+
+    'galeri.ambilGambar': async function (payload) {
+      const { data: item } = await sb.from('galeri_foto').select('*').eq('id', payload.id).maybeSingle();
+      if (!item) throw new Error('Foto tidak ditemukan.');
+      const fid = item.drive_file_id || ekstrakIdDrive(item.foto_url);
+      if (fid && window.GAS_API_URL) {
+        const res = await panggilGasBridge('drive.ambilGambar', { fileId: fid });
+        return { id: item.id, dataUrl: res.dataUrl };
+      }
+      return { id: item.id, dataUrl: item.foto_url };
+    },
+
+    'galeri.simpan': async function (data) {
+      const user = await wajibPengurus();
+      const judul = String((data && data.judul) || '').trim();
+      if (!judul) throw new Error('Judul kegiatan wajib diisi.');
+      const kategori = String(data.kategori || 'Kegiatan Warga').trim();
+      const tanggal = String(data.tanggal || tanggalHariIni()).trim();
+      const keterangan = String(data.keterangan || '').trim();
+
+      if (data.id) {
+        const patch = {
+          judul: judul,
+          kategori: kategori,
+          tanggal: tanggal,
+          keterangan: keterangan
+        };
+        if (data.fotoBase64) {
+          const up = await unggahFotoKeDrive(data.fotoBase64, data.namaFile, data.mimeType, 'GaleriKegiatan');
+          patch.foto_url = up.cdnUrl || up.urlDrive;
+          patch.drive_file_id = up.fileId || '';
+        } else if (data.fotoUrl) {
+          patch.foto_url = data.fotoUrl;
+          patch.drive_file_id = ekstrakIdDrive(data.fotoUrl);
+        }
+        const { error } = await sb.from('galeri_foto').update(patch).eq('id', data.id);
+        if (error) throw new Error(error.message);
+        return { disimpan: 1, id: data.id };
+      }
+
+      const daftarFile = Array.isArray(data.daftarFoto) && data.daftarFoto.length > 0
+        ? data.daftarFoto
+        : (data.fotoBase64 ? [{ base64: data.fotoBase64, namaFile: data.namaFile, mimeType: data.mimeType }] : []);
+
+      const barisBaru = [];
+      if (daftarFile.length > 0) {
+        for (let i = 0; i < daftarFile.length; i++) {
+          const f = daftarFile[i];
+          const up = await unggahFotoKeDrive(
+            f.base64,
+            f.namaFile || ('kegiatan-' + tanggal + '-' + (i + 1) + '.jpg'),
+            f.mimeType || 'image/jpeg',
+            'GaleriKegiatan'
+          );
+          barisBaru.push({
+            id: buatId('FTO'),
+            judul: judul,
+            kategori: kategori,
+            tanggal: tanggal,
+            keterangan: keterangan,
+            foto_url: up.cdnUrl || up.urlDrive,
+            drive_file_id: up.fileId || '',
+            dibuat_oleh: user.nama
+          });
+        }
+      } else if (data.fotoUrl) {
+        const fid = ekstrakIdDrive(data.fotoUrl);
+        barisBaru.push({
+          id: buatId('FTO'),
+          judul: judul,
+          kategori: kategori,
+          tanggal: tanggal,
+          keterangan: keterangan,
+          foto_url: bentukCdnDrive(data.fotoUrl, fid),
+          drive_file_id: fid,
+          dibuat_oleh: user.nama
+        });
+      } else {
+        throw new Error('Pilih minimal 1 foto kegiatan atau isi tautan foto.');
+      }
+
+      const { error } = await sb.from('galeri_foto').insert(barisBaru);
+      if (error) throw new Error(error.message);
+      await catatLog(user, 'TAMBAH_FOTO', 'Galeri', judul, 'Mengunggah ' + barisBaru.length + ' foto ke Google Drive & Supabase');
+      return { disimpan: barisBaru.length };
+    },
+
+    'galeri.hapus': async function (payload) {
+      const user = await wajibPengurus();
+      const { error } = await sb.from('galeri_foto').delete().eq('id', payload.id);
+      if (error) throw new Error(error.message);
+      await catatLog(user, 'HAPUS_FOTO', 'Galeri', payload.id, 'Menghapus foto kegiatan');
+      return { ok: true };
+    },
+
+    // ============================================================
+    // PENGATURAN, AKUN PENGGURUS & MIGRASI 1-KLIK DARI GOOGLE SHEETS
+    // ============================================================
+    'pengaturan.ambil': async function () {
+      const user = await wajibPengurus();
+      const [p, { data: listPengurus }, { data: listLog }] = await Promise.all([
+        bacaPengaturanMap(),
+        sb.from('profil_pengurus').select('*').order('dibuat_pada', { ascending: true }),
+        sb.from('log_aktivitas').select('*').order('waktu', { ascending: false }).limit(40)
+      ]);
+
+      return {
+        pengaturan: p,
+        statusWaCloud: { siap: false },
+        pengguna: user.peran === 'Administrator' ? (listPengurus || []).map(function (u) {
+          return {
+            id: u.user_id,
+            username: u.username,
+            noWa: u.no_wa || '',
+            nama: u.nama,
+            peran: u.peran,
+            rt: u.rt || '04',
+            rw: u.rw || '23',
+            idKeluarga: '',
+            statusAktif: Boolean(u.status_aktif)
+          };
+        }) : [],
+        aktivitas: listLog || [],
+        daftarPeran: DAFTAR_PERAN,
+        bolehEditPengaturan: ['Administrator', 'Ketua RW', 'Ketua RT'].indexOf(user.peran) > -1,
+        bolehKelolaPengguna: user.peran === 'Administrator',
+        roadmapModul10: [
+          { kode: 'SUPABASE', nama: 'Database Supabase PostgreSQL + RLS', status: 'Aktif (Region Singapore)', catatan: 'Seluruh data teks berjalan instan di Supabase; penyimpanan foto tetap di Google Drive 15 GB.' },
+          { kode: 'AUTH', nama: 'Supabase Auth & Protected Routes', status: 'Aktif (JWT + RLS)', catatan: 'Data pribadi NIK, No KK, No WA, dan bukti transfer terlindungi khusus Pengurus.' }
+        ]
+      };
+    },
+
+    'pengaturan.simpan': async function (data) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT']);
+      const patch = {
+        nama_rt: data.nama_rt || 'RT 04',
+        nama_rw: data.nama_rw || 'RW 23',
+        kelurahan: data.kelurahan || '',
+        kota: data.kota || '',
+        qris_nama_merchant: data.qris_nama_merchant || '',
+        wa_bendahara: normWa(data.wa_bendahara || ''),
+        izinkan_bayar_sebagian: String(data.izinkan_bayar_sebagian || 'false'),
+        wa_mode_otomatis: String(data.wa_mode_otomatis || 'false'),
+        wa_jeda_pengingat_hari: String(data.wa_jeda_pengingat_hari || '7'),
+        wa_template_nama: data.wa_template_nama || '',
+        saldo_awal_kas: String(keAngka(data.saldo_awal_kas || 0))
+      };
+
+      if (data.logoBase64) {
+        const upLogo = await unggahFotoKeDrive(data.logoBase64, 'logo-rt04.png', data.logoMimeType, 'Pengaturan');
+        patch.logo_url = upLogo.cdnUrl || upLogo.urlDrive;
+      }
+      if (data.qrisBase64) {
+        const upQris = await unggahFotoKeDrive(data.qrisBase64, 'qris-resmi-rt04.png', data.qrisMimeType, 'Pengaturan');
+        patch.qris_url = upQris.cdnUrl || upQris.urlDrive;
+      }
+
+      await simpanPengaturanMap(patch, user.nama);
+      await catatLog(user, 'UBAH_PENGATURAN', 'Pengaturan', 'SISTEM', 'Memperbarui pengaturan aplikasi');
+      return { ok: true };
+    },
+
+    'pengaturan.simpanPengguna': async function (data) {
+      const user = await wajibPengurus(['Administrator']);
+      const resp = await fetch(EDGE_AUTH_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_KEY,
+          Authorization: 'Bearer ' + user.accessToken
+        },
+        body: JSON.stringify({
+          action: 'upsert_pengguna',
+          pengguna: {
+            id: data.id || '',
+            username: data.username,
+            nama: data.nama,
+            peran: data.peran,
+            noWa: data.noWa,
+            rt: data.rt || '04',
+            rw: data.rw || '23',
+            password: data.password || data.passwordBaru || '',
+            statusAktif: data.statusAktif !== false
+          }
+        })
+      });
+      const json = await resp.json();
+      if (!json || !json.ok) throw new Error((json && json.error) || 'Gagal menyimpan akun pengurus.');
+      return { id: json.id };
+    },
+
+    'pengaturan.backup': async function () {
+      await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT']);
+      // Unduh cadangan JSON lengkap seluruh tabel Supabase secara lokal
+      const [pengaturan, keluarga, keluargaPribadi, warga, wargaPribadi, jenisIuran, tagihan, pembayaran, kas, pengumuman, agenda, galeri] = await Promise.all([
+        sb.from('pengaturan').select('*'),
+        sb.from('keluarga').select('*'),
+        sb.from('keluarga_pribadi').select('*'),
+        sb.from('warga').select('*'),
+        sb.from('warga_pribadi').select('*'),
+        sb.from('jenis_iuran').select('*'),
+        sb.from('tagihan').select('*'),
+        sb.from('pembayaran').select('*'),
+        sb.from('kas').select('*'),
+        sb.from('pengumuman').select('*'),
+        sb.from('agenda').select('*'),
+        sb.from('galeri_foto').select('*')
+      ]);
+      const dump = {
+        dibuatPada: new Date().toISOString(),
+        pengaturan: pengaturan.data || [],
+        keluarga: keluarga.data || [],
+        keluarga_pribadi: keluargaPribadi.data || [],
+        warga: warga.data || [],
+        warga_pribadi: wargaPribadi.data || [],
+        jenis_iuran: jenisIuran.data || [],
+        tagihan: tagihan.data || [],
+        pembayaran: pembayaran.data || [],
+        kas: kas.data || [],
+        pengumuman: pengumuman.data || [],
+        agenda: agenda.data || [],
+        galeri_foto: galeri.data || []
+      };
+      const nama = 'Backup-Supabase-RT04-RW23-' + tanggalHariIni() + '.json';
+      const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = nama;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 5000);
+      return { nama: nama, url: '' };
+    },
+
+    // ============================================================
+    // MIGRASI 1-KLIK SELURUH DATA GOOGLE SHEETS -> SUPABASE
+    // (Bekerja langsung dengan GAS live tanpa harus deploy GAS dulu!)
+    // ============================================================
+    'supabase.migrasiDariSheets': async function (payload) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RT', 'Ketua RW']);
+      if (!window.GAS_API_URL) throw new Error('URL Google Apps Script tidak ditemukan.');
+
+      let gasToken = sessionStorage.getItem('rt04_gas_bridge_token') || '';
+      if (!gasToken && payload && payload.gasPassword) {
+        const loginRes = await panggilGasBridge('auth.login', {
+          identifier: payload.gasUsername || user.username || 'admin',
+          password: payload.gasPassword
+        }, '');
+        gasToken = (loginRes && loginRes.token) || '';
+        if (gasToken) sessionStorage.setItem('rt04_gas_bridge_token', gasToken);
+      }
+
+      // Coba migrasi.eksporSemua (jika Code.gs baru sudah dideploy), jika belum fallback ke endpoint standar yang sudah live!
+      let paket = null;
+      try {
+        paket = await panggilGasBridge('migrasi.eksporSemua', { supabaseAccessToken: user.accessToken }, gasToken);
+      } catch (_e) {
+        if (!gasToken) {
+          throw new Error('BUTUH_LOGIN_GAS');
+        }
+        const [setRes, wrgRes, jnsRes, tghRes, kasRes, infRes] = await Promise.all([
+          panggilGasBridge('pengaturan.ambil', {}, gasToken),
+          panggilGasBridge('warga.daftar', {}, gasToken),
+          panggilGasBridge('iuran.daftarJenis', {}, gasToken),
+          panggilGasBridge('iuran.daftarTagihan', { periode: '', status: '', cari: '' }, gasToken),
+          panggilGasBridge('kas.laporan', { mode: 'semua' }, gasToken),
+          panggilGasBridge('info.daftar', {}, gasToken)
+        ]);
+        let galRes = { foto: [] };
+        try { galRes = await panggilGasBridge('galeri.daftar', {}, gasToken); } catch (_eg) {}
+        paket = {
+          pengaturan: (setRes && setRes.pengaturan) || {},
+          keluarga: (wrgRes && wrgRes.keluarga) || [],
+          warga: (wrgRes && wrgRes.warga) || [],
+          jenisIuran: jnsRes || [],
+          tagihan: (tghRes && tghRes.tagihan) || [],
+          pembayaran: (tghRes && tghRes.pembayaran) || [],
+          kas: (kasRes && kasRes.transaksi) || [],
+          pengumuman: (infRes && infRes.pengumuman) || [],
+          agenda: (infRes && infRes.agenda) || [],
+          galeri: (galRes && galRes.foto) || []
+        };
+      }
+
+      // 1. Pengaturan (kecualikan token rahasia ke tabel pengaturan_rahasia)
+      const pMap = paket.pengaturan || {};
+      const pPublik = {};
+      Object.keys(pMap).forEach(function (k) {
+        if (k.indexOf('token') > -1 || k.indexOf('secret') > -1) return;
+        pPublik[k] = pMap[k];
+      });
+      await simpanPengaturanMap(pPublik, user.nama);
+
+      // 2. Keluarga & Keluarga Pribadi
+      const kkRows = (paket.keluarga || []).map(function (k) {
+        return {
+          id: String(k.id),
+          kepala_keluarga: String(k.kepalaKeluarga || ''),
+          blok: String(k.blok || ''),
+          no_rumah: String(k.noRumah || ''),
+          alamat: String(k.alamat || ''),
+          rt: String(k.rt || '04'),
+          rw: String(k.rw || '23'),
+          setuju_whatsapp: keBoolean(k.setujuWhatsApp),
+          perangkat_rt: keBoolean(k.perangkatRt),
+          status_aktif: String(k.statusAktif || 'Aktif'),
+          tanggal_masuk: String(k.tanggalMasuk || ''),
+          tanggal_pindah: String(k.tanggalPindah || ''),
+          catatan: String(k.catatan || '')
+        };
+      });
+      if (kkRows.length) {
+        const { error } = await sb.from('keluarga').upsert(kkRows, { onConflict: 'id' });
+        if (error) throw new Error('Migrasi keluarga: ' + error.message);
+        const kkPribRows = (paket.keluarga || []).map(function (k) {
+          return { id_keluarga: String(k.id), no_kk: String(k.noKk || ''), no_wa: normWa(k.noWa) };
+        });
+        await sb.from('keluarga_pribadi').upsert(kkPribRows, { onConflict: 'id_keluarga' });
+      }
+
+      const kkIdValid = {};
+      kkRows.forEach(function (k) { kkIdValid[k.id] = true; });
+
+      // 3. Warga & Warga Pribadi
+      const wrgSource = (paket.warga || []).filter(function (w) { return kkIdValid[w.idKeluarga]; });
+      if (wrgSource.length) {
+        const wrgRows = wrgSource.map(function (w) {
+          return {
+            id: String(w.id),
+            id_keluarga: String(w.idKeluarga),
+            nama: String(w.nama || ''),
+            jenis_kelamin: String(w.jenisKelamin || 'L'),
+            hubungan_keluarga: String(w.hubunganKeluarga || 'Anggota'),
+            setuju_whatsapp: keBoolean(w.setujuWhatsApp),
+            rt: String(w.rt || '04'),
+            rw: String(w.rw || '23'),
+            status_aktif: String(w.statusAktif || 'Aktif'),
+            tanggal_masuk: String(w.tanggalMasuk || ''),
+            tanggal_pindah: String(w.tanggalPindah || '')
+          };
+        });
+        const { error } = await sb.from('warga').upsert(wrgRows, { onConflict: 'id' });
+        if (error) throw new Error('Migrasi warga: ' + error.message);
+        const wrgPribRows = wrgSource.map(function (w) {
+          return { id_warga: String(w.id), nik: String(w.nik || ''), tanggal_lahir: String(w.tanggalLahir || ''), no_wa: normWa(w.noWa) };
+        });
+        await sb.from('warga_pribadi').upsert(wrgPribRows, { onConflict: 'id_warga' });
+      }
+
+      // 4. Jenis Iuran
+      const jnsRows = (paket.jenisIuran || []).map(function (j) {
+        return {
+          id: String(j.id),
+          nama: String(j.nama || 'Keamanan'),
+          kategori: String(j.kategori || 'Keamanan'),
+          nominal_default: keAngka(j.nominalDefault),
+          rt: String(j.rt || '04'),
+          rw: String(j.rw || '23'),
+          wajib_bulanan: keBoolean(j.wajibBulanan),
+          aktif: keBoolean(j.aktif),
+          keterangan: String(j.keterangan || '')
+        };
+      });
+      if (jnsRows.length) {
+        await sb.from('jenis_iuran').upsert(jnsRows, { onConflict: 'id' });
+      }
+      const jnsValid = {};
+      jnsRows.forEach(function (j) { jnsValid[j.id] = true; });
+      jnsValid['JNS-KEAMANAN'] = true;
+
+      // 5. Tagihan
+      const tghSource = (paket.tagihan || []).filter(function (t) { return kkIdValid[t.idKeluarga]; });
+      const tghValid = {};
+      if (tghSource.length) {
+        const tghRows = tghSource.map(function (t) {
+          tghValid[t.id] = true;
+          const idJns = jnsValid[t.idJenisIuran] ? String(t.idJenisIuran) : 'JNS-KEAMANAN';
+          return {
+            id: String(t.id),
+            id_keluarga: String(t.idKeluarga),
+            id_jenis_iuran: idJns,
+            nama_iuran: String(t.namaIuran || 'Keamanan'),
+            periode: String(t.periode || '').substring(0, 7),
+            nominal: keAngka(t.nominal),
+            terbayar: keAngka(t.terbayar),
+            sisa: keAngka(t.sisa),
+            jatuh_tempo: String(t.jatuhTempo || ''),
+            status: String(t.status || 'Belum Bayar'),
+            rt: String(t.rt || '04'),
+            rw: String(t.rw || '23')
+          };
+        });
+        await sb.from('tagihan').upsert(tghRows, { onConflict: 'id' });
+      }
+
+      // 6. Pembayaran
+      const byrSource = (paket.pembayaran || []).filter(function (b) { return kkIdValid[b.idKeluarga] && tghValid[b.idTagihan]; });
+      if (byrSource.length) {
+        const byrRows = byrSource.map(function (b) {
+          return {
+            id: String(b.id),
+            id_tagihan: String(b.idTagihan),
+            id_keluarga: String(b.idKeluarga),
+            periode: String(b.periode || '').substring(0, 7),
+            nominal_bayar: keAngka(b.nominalBayar),
+            metode: String(b.metode || 'QRIS'),
+            referensi_transaksi: String(b.referensiTransaksi || ''),
+            bukti_url: String(b.buktiUrl || ''),
+            catatan_warga: String(b.catatanWarga || ''),
+            status_verifikasi: String(b.statusVerifikasi || 'Disetujui'),
+            catatan_bendahara: String(b.catatanBendahara || ''),
+            diverifikasi_oleh: String(b.diverifikasiOleh || ''),
+            diverifikasi_pada: String(b.diverifikasiPada || ''),
+            id_kas: String(b.idKas || '')
+          };
+        });
+        await sb.from('pembayaran').upsert(byrRows, { onConflict: 'id' });
+      }
+
+      // 7. Kas
+      const kasRows = (paket.kas || []).map(function (k) {
+        return {
+          id: String(k.id),
+          tanggal: String(k.tanggal || tanggalHariIni()),
+          jenis: k.jenis === 'Pengeluaran' ? 'Pengeluaran' : 'Pemasukan',
+          kategori: String(k.kategori || ''),
+          keterangan: String(k.keterangan || ''),
+          nominal: keAngka(k.nominal),
+          rt: String(k.rt || '04'),
+          rw: String(k.rw || '23'),
+          bukti_url: String(k.buktiUrl || ''),
+          id_referensi: String(k.idReferensi || ''),
+          dicatat_oleh: String(k.dicatatOleh || '')
+        };
+      });
+      if (kasRows.length) await sb.from('kas').upsert(kasRows, { onConflict: 'id' });
+
+      // 8. Pengumuman, Agenda & Galeri Foto
+      const pgmRows = (paket.pengumuman || []).map(function (g) {
+        return {
+          id: String(g.id),
+          judul: String(g.judul || ''),
+          isi: String(g.isi || ''),
+          kategori: String(g.kategori || 'Umum'),
+          rt: String(g.rt || '04'),
+          rw: String(g.rw || '23'),
+          pinned: keBoolean(g.pinned),
+          dibuat_oleh: String(g.dibuatOleh || '')
+        };
+      });
+      if (pgmRows.length) await sb.from('pengumuman').upsert(pgmRows, { onConflict: 'id' });
+
+      const agdRows = (paket.agenda || []).map(function (a) {
+        return {
+          id: String(a.id),
+          judul: String(a.judul || ''),
+          kategori: String(a.kategori || 'Kegiatan Warga'),
+          tanggal: String(a.tanggal || tanggalHariIni()),
+          waktu_mulai: String(a.waktuMulai || ''),
+          waktu_selesai: String(a.waktuSelesai || ''),
+          lokasi: String(a.lokasi || ''),
+          deskripsi: String(a.deskripsi || ''),
+          rt: String(a.rt || '04'),
+          rw: String(a.rw || '23'),
+          dibuat_oleh: String(a.dibuatOleh || '')
+        };
+      });
+      if (agdRows.length) await sb.from('agenda').upsert(agdRows, { onConflict: 'id' });
+
+      const galRows = (paket.galeri || []).map(function (f) {
+        const rawUrl = f.fotoUrl || f.fotoSrc || '';
+        const fid = f.driveFileId || ekstrakIdDrive(rawUrl);
+        return {
+          id: String(f.id),
+          judul: String(f.judul || ''),
+          kategori: String(f.kategori || 'Kegiatan Warga'),
+          tanggal: String(f.tanggal || ''),
+          keterangan: String(f.keterangan || ''),
+          foto_url: bentukCdnDrive(rawUrl, fid),
+          drive_file_id: fid,
+          rt: String(f.rt || '04'),
+          rw: String(f.rw || '23'),
+          dibuat_oleh: String(f.dibuatOleh || '')
+        };
+      });
+      if (galRows.length) await sb.from('galeri_foto').upsert(galRows, { onConflict: 'id' });
+
+      await catatLog(user, 'MIGRASI_SHEETS', 'Pengaturan', 'SUPABASE', 'Menyalin data Google Sheets ke Supabase');
+      return {
+        keluarga: kkRows.length,
+        warga: wrgSource.length,
+        tagihan: tghSource.length,
+        kas: kasRows.length,
+        galeri: galRows.length
+      };
+    }
+  };
+
+  window.SUPABASE_API_HANDLER = async function (action, payload) {
+    if (['surat.', 'pengaduan.', 'inventaris.'].some(function (p) { return String(action || '').indexOf(p) === 0; })) {
+      throw new Error('Modul ini sedang dinonaktifkan sementara.');
+    }
+    const fn = handlers[action];
+    if (!fn) {
+      throw new Error('Aksi API belum didukung di Supabase: ' + action);
+    }
+    return await fn(payload || {});
+  };
+})();
