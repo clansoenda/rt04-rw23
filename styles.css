@@ -141,14 +141,17 @@
   }
   .topbar {
     background: var(--putih);
-    border-bottom: 1px solid var(--abu-border);
-    padding: 12px 22px;
+    border: 1px solid var(--abu-border);
+    border-radius: 12px;
+    padding: 12px 18px;
+    max-width: 980px;
+    width: calc(100% - 40px);
+    margin: 10px auto 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    position: sticky;
-    top: 0;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     z-index: 30;
   }
   .topbar-left {
@@ -184,10 +187,10 @@
 
   .menu-hero-banner {
     display: none;
-    max-width: 1280px;
-    width: 100%;
-    margin: 14px auto 4px;
-    padding: 0 22px;
+    max-width: 980px;
+    width: calc(100% - 40px);
+    margin: 16px auto 0;
+    padding: 0;
     line-height: 0;
   }
   .menu-hero-banner img {
@@ -200,9 +203,9 @@
   }
 
   .content {
-    padding: 20px 22px 84px;
-    max-width: 1280px;
-    width: 100%;
+    padding: 12px 0 84px;
+    max-width: 980px;
+    width: calc(100% - 40px);
     margin: 0 auto;
   }
 
@@ -811,6 +814,7 @@
   body.mode-beranda-penuh .content {
     padding: 12px !important;
     max-width: 100%;
+    width: 100%;
   }
   body.mode-beranda-penuh .portal-home {
     margin-bottom: 0;
@@ -1267,10 +1271,20 @@
     .sidebar { display: none !important; }
     .main-area { margin-left: 0; padding-bottom: 76px; }
     .bottom-nav { display: none !important; }
-    .menu-hero-banner { margin: 0; padding: 0; max-width: 100%; }
+    .menu-hero-banner { margin: 0; padding: 0; max-width: 100%; width: 100%; }
     .menu-hero-banner img { border-radius: 0; border: none; box-shadow: none; }
-    .topbar { padding: 10px 14px; }
-    .content { padding: 14px 12px 24px; }
+    .topbar {
+      max-width: 100%;
+      width: 100%;
+      margin: 0;
+      border-radius: 0;
+      border-top: none;
+      border-left: none;
+      border-right: none;
+      box-shadow: none;
+      padding: 10px 14px;
+    }
+    .content { max-width: 100%; width: 100%; padding: 14px 12px 24px; }
     body.mode-beranda-penuh .main-area { min-height: 100vh; min-height: 100dvh; justify-content: stretch; align-items: stretch; background: #072752; }
     body.mode-beranda-penuh .content { padding: 0 !important; flex: 1; display: flex; flex-direction: column; }
     body.mode-beranda-penuh .portal-home { max-width: 100%; width: 100%; flex: 1; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; border-radius: 0; border: none; background: #072752; box-shadow: none; }

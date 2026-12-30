@@ -2014,26 +2014,14 @@
       });
       const daftarPeriode = Object.keys(periodeSet).sort();
 
-      const rtTxt = String(STATE.identitas.namaRt || 'RT04').replace(/\s+/g, '');
-      const rwTxt = String(STATE.identitas.namaRw || 'RW23').replace(/\s+/g, '');
-      const kodeRtAngka = String(STATE.identitas.kodeRt || rtTxt.replace(/\D/g, '') || '04').replace(/\D/g, '').padStart(2, '0');
-      const logoSimple = STATE.identitas.logoUrl
-        ? '<img src="' + esc(STATE.identitas.logoUrl) + '" alt="Logo" style="width:92px;height:92px;border-radius:16px;object-fit:cover;margin:0 auto 12px;display:block;">'
-        : '<div style="width:86px;height:86px;border-radius:18px;background:#14532d;color:#fff;font-weight:700;font-size:26px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;">RT' + esc(kodeRtAngka) + '</div>';
-
       const opsiBulan = daftarPeriode.map(function (p) {
         return '<option value="' + esc(p) + '">' + esc(formatNamaBulan(p)) + '</option>';
       }).join('');
 
       const isi =
-        '<div style="text-align:center;margin-bottom:18px;">' +
-        logoSimple +
-        '<h2 style="margin:0;font-size:22px;color:#14532d;">Pembayaran</h2>' +
-        '<div style="font-size:12.5px;color:#6b7280;margin-top:3px;">' + esc(rtTxt + '/' + rwTxt) + '</div>' +
-        '</div>' +
         (daftarPeriode.length
-          ? ('<div class="form-group">' +
-            '<label for="simple-iuran-bulan">Pilih Bulan</label>' +
+          ? ('<div class="form-group" style="margin-bottom:0;">' +
+            '<label for="simple-iuran-bulan">Pilih Bulan Pembayaran</label>' +
             '<select id="simple-iuran-bulan" onchange="pilihBulanSimpleIuran()">' +
             '<option value="">-- Pilih Bulan Pembayaran --</option>' +
             opsiBulan +
@@ -2042,9 +2030,9 @@
           : '<div class="notice notice-green" style="text-align:center;">Belum ada tagihan yang perlu dibayar saat ini.</div>');
 
       if (dalamTabAdmin) {
-        return '<div style="max-width:560px;margin:8px auto 12px;padding:8px 4px;">' + isi + '</div>';
+        return '<div style="max-width:640px;margin:8px auto 12px;padding:8px 4px;">' + isi + '</div>';
       }
-      return '<div class="card" style="max-width:560px;margin:0 auto;padding:24px 20px;">' + isi + '</div>';
+      return '<div class="card" style="padding:22px 20px;">' + isi + '</div>';
     }
 
     function renderIuranSimplePublik(d) {
