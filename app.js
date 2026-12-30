@@ -355,6 +355,57 @@
       whatsapp: 'header-pengaturan.jpg'
     };
 
+    function renderDesktopTopnav(idMenu) {
+      var navWrap = document.getElementById('desktop-topnav');
+      var mainArea = document.querySelector('.main-area');
+      if (!navWrap && mainArea) {
+        navWrap = document.createElement('nav');
+        navWrap.id = 'desktop-topnav';
+        navWrap.className = 'desktop-topnav';
+        mainArea.insertBefore(navWrap, mainArea.firstChild);
+      }
+      if (!navWrap) return;
+      if (idMenu === 'beranda') {
+        navWrap.style.display = 'none';
+        return;
+      }
+      navWrap.style.display = '';
+      var adalahAdmin = !adalahModePublik() && STATE.user && STATE.user.peran !== 'Warga';
+      var daftar = [
+        { id: 'denah', label: 'Denah', icon: ICONS.denah },
+        { id: 'warga', label: 'Data Warga', icon: ICONS.warga },
+        { id: 'iuran', label: 'Iuran & QRIS', icon: ICONS.iuran },
+        { id: 'informasi', label: 'Informasi', icon: ICONS.informasi },
+        { id: 'kas', label: 'Kas RT/RW', icon: ICONS.kas },
+        { id: 'photo', label: 'Photo', icon: ICONS.photo }
+      ];
+      if (adalahAdmin) {
+        daftar.push({ id: 'whatsapp', label: 'Pengingat WA', icon: ICONS.whatsapp });
+        daftar.push({ id: 'setorrw', label: 'Setor RW', icon: ICONS.setorrw });
+        daftar.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
+      } else {
+        daftar.push({ id: '__login__', label: 'Pengaturan', icon: ICONS.pengaturan });
+      }
+
+      var pillsHtml = daftar.map(function (m) {
+        var isAktif = m.id === idMenu;
+        var aksi = m.id === '__login__' ? 'bukaModalLogin()' : ('bukaHalaman(\'' + m.id + '\')');
+        return '<button type="button" class="dnav-pill' + (isAktif ? ' active' : '') + '" onclick="' + aksi + '">' +
+          m.icon + '<span>' + esc(m.label) + '</span></button>';
+      }).join('');
+
+      var kananUser = adalahAdmin
+        ? ('<button type="button" class="dnav-pill dnav-logout" onclick="keluarAplikasi()" title="Keluar sesi pengurus">Keluar (' + esc(STATE.user.nama) + ')</button>')
+        : '';
+
+      navWrap.innerHTML =
+        '<div class="desktop-topnav-inner">' +
+        '<button type="button" class="dnav-brand" onclick="bukaHalaman(\'beranda\')">' +
+        ICONS.beranda + '<span>Beranda RT04/RW23</span></button>' +
+        '<div class="dnav-links">' + pillsHtml + kananUser + '</div>' +
+        '</div>';
+    }
+
     function terapkanHeaderMenu(idMenu) {
       var fileBanner = MENU_HEADER_BANNERS[idMenu] || '';
       var bannerWrap = document.getElementById('menu-hero-banner');
@@ -364,7 +415,12 @@
         bannerWrap.id = 'menu-hero-banner';
         bannerWrap.className = 'menu-hero-banner';
         bannerWrap.innerHTML = '<img id="menu-hero-banner-img" src="" alt="RT04 SMART 4.0">';
-        mainArea.insertBefore(bannerWrap, mainArea.firstChild);
+        var topbarEl = mainArea.querySelector('.topbar');
+        if (topbarEl) {
+          mainArea.insertBefore(bannerWrap, topbarEl);
+        } else {
+          mainArea.insertBefore(bannerWrap, mainArea.firstChild);
+        }
       }
       if (!bannerWrap) return;
       if (!fileBanner || idMenu === 'beranda' || idMenu === 'denah') {
@@ -395,6 +451,7 @@
       }
       STATE.menuAktif = idMenu;
       document.body.classList.toggle('mode-beranda-penuh', idMenu === 'beranda');
+      renderDesktopTopnav(idMenu);
       terapkanHeaderMenu(idMenu);
       var backWrap = document.getElementById('floating-back-wrap');
       if (!backWrap) {
@@ -457,7 +514,67 @@
           '</div></div>')
         : '';
 
+      const desktopAdminBar = adalahAdmin
+        ? ('<div class="dhero-admin-strip">' +
+          '<span class="dhero-admin-label">Menu Pengurus (' + esc(STATE.user.nama) + '):</span>' +
+          '<button type="button" class="dhero-admin-btn" onclick="bukaHalaman(\'whatsapp\')">' + ICONS.whatsapp + '<span>Pengingat WA</span></button>' +
+          '<button type="button" class="dhero-admin-btn" onclick="bukaHalaman(\'setorrw\')">' + ICONS.setorrw + '<span>Setor RW &amp; Honor</span></button>' +
+          '<button type="button" class="dhero-admin-btn" onclick="bukaModalUbahSandi()"><span>Ubah Sandi</span></button>' +
+          '<button type="button" class="dhero-admin-btn dhero-admin-danger" onclick="keluarAplikasi()"><span>Keluar</span></button>' +
+          '</div>')
+        : '';
+
+      const desktopHeroPanel =
+        '<div class="desktop-hero-panel">' +
+        '<div class="dhero-top">' +
+        '<div class="dhero-badges">' +
+        '<span class="dhero-badge-smart">RT04_SMART_4.0</span>' +
+        '<span class="dhero-badge-loc">Kel. Buliang, Kec. Batu Aji — Kota Batam</span>' +
+        '</div>' +
+        '<h1 class="dhero-title">Portal Digital ' + esc(rtTxt) + ' / ' + esc(rwTxt) + ' <span>Rindang Garden</span></h1>' +
+        '<p class="dhero-sub">Pusat layanan informasi warga, transparansi kas, pembayaran iuran QRIS, dan dokumentasi kegiatan lingkungan yang tertib &amp; terbuka.</p>' +
+        '</div>' +
+        '<div class="dhero-grid">' +
+        '<button type="button" class="dhero-card" onclick="bukaHalaman(\'denah\')">' +
+        '<div class="dhero-icon portal-tile-blue">' + ICONS.denah + '</div>' +
+        '<div class="dhero-card-text"><strong>Denah Lokasi</strong><span>Peta blok rumah D1–D2, E1–E3, Masjid &amp; TPQ</span></div>' +
+        '</button>' +
+        '<button type="button" class="dhero-card" onclick="bukaHalaman(\'warga\')">' +
+        '<div class="dhero-icon portal-tile-green">' + ICONS.warga + '</div>' +
+        '<div class="dhero-card-text"><strong>Data Warga</strong><span>Direktori blok, nomor rumah &amp; kepala keluarga</span></div>' +
+        '</button>' +
+        '<button type="button" class="dhero-card" onclick="bukaHalaman(\'iuran\')">' +
+        '<div class="dhero-icon portal-tile-purple">' + ICONS.iuran + '</div>' +
+        '<div class="dhero-card-text"><strong>Iuran &amp; QRIS</strong><span>Pembayaran iuran bulanan &amp; unggah bukti QRIS</span></div>' +
+        '</button>' +
+        '<button type="button" class="dhero-card" onclick="bukaHalaman(\'informasi\')">' +
+        '<div class="dhero-icon portal-tile-orange">' + ICONS.informasi + '</div>' +
+        '<div class="dhero-card-text"><strong>Informasi &amp; Agenda</strong><span>Pengumuman lingkungan &amp; jadwal kegiatan warga</span></div>' +
+        '</button>' +
+        '<button type="button" class="dhero-card" onclick="bukaHalaman(\'kas\')">' +
+        '<div class="dhero-icon portal-tile-cyan">' + ICONS.kas + '</div>' +
+        '<div class="dhero-card-text"><strong>Kas RT/RW</strong><span>Ringkasan warga, laporan pemasukan &amp; saldo kas</span></div>' +
+        '</button>' +
+        '<button type="button" class="dhero-card" onclick="bukaHalaman(\'photo\')">' +
+        '<div class="dhero-icon portal-tile-rose">' + ICONS.photo + '</div>' +
+        '<div class="dhero-card-text"><strong>Galeri Photo</strong><span>Album dokumentasi kegiatan &amp; kebersamaan warga</span></div>' +
+        '</button>' +
+        '<button type="button" class="dhero-card dhero-card-wide" onclick="' + aksiPengaturan + '">' +
+        '<div class="dhero-icon portal-tile-navy">' + ICONS.pengaturan + '</div>' +
+        '<div class="dhero-card-text"><strong>' + (adalahAdmin ? 'Pengaturan Sistem &amp; Wilayah' : 'Pengaturan / Masuk Pengurus') + '</strong><span>' + (adalahAdmin ? 'Kelola identitas wilayah, QRIS resmi, akun pengurus &amp; cadangan data' : 'Khusus Administrator, Ketua RT/RW, Sekretaris &amp; Bendahara') + '</span></div>' +
+        '</button>' +
+        '</div>' +
+        desktopAdminBar +
+        '<div class="dhero-pillars">' +
+        '<span>Data Warga Terkini</span><span>&bull;</span>' +
+        '<span>Lingkungan Aman</span><span>&bull;</span>' +
+        '<span>Lingkungan Asri &amp; Hijau</span><span>&bull;</span>' +
+        '<span>Gotong Royong Bersama</span>' +
+        '</div>' +
+        '</div>';
+
       const html =
+        '<div class="portal-desktop-shell">' +
         '<div class="portal-home' + (adalahAdmin ? ' portal-home-admin' : '') + '">' +
         '<div class="portal-canvas">' +
         '<img src="' + esc(posterUrl) + '" alt="Portal Digital RT 04 RW 23 Rindang Garden" class="portal-bg-img">' +
@@ -476,6 +593,8 @@
         '</div>' +
         '</div>' +
         adminQuickHtml +
+        '</div>' +
+        desktopHeroPanel +
         '</div>';
 
       document.getElementById('main-content').innerHTML = html;
@@ -498,7 +617,7 @@
         '<a href="' + esc(denahUrl) + '" download="Denah-RT04-RW23.jpg" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none;">Unduh Denah</a>';
 
       document.getElementById('main-content').innerHTML =
-        '<div class="card" style="max-width:780px;margin:0 auto;padding:12px;text-align:center;">' +
+        '<div class="card denah-card" style="max-width:780px;margin:0 auto;padding:12px;text-align:center;">' +
         '<img src="' + esc(denahUrl) + '" alt="Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23" class="zoomable-img" ' +
         'onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')" ' +
         'style="width:100%;height:auto;border-radius:10px;display:block;margin:0 auto;cursor:zoom-in;border:1px solid var(--abu-garis);">' +
@@ -2032,7 +2151,7 @@
       if (dalamTabAdmin) {
         return '<div style="max-width:640px;margin:8px auto 12px;padding:8px 4px;">' + isi + '</div>';
       }
-      return '<div class="card" style="padding:22px 20px;">' + isi + '</div>';
+      return '<div class="card iuran-simple-card" style="padding:22px 20px;">' + isi + '</div>';
     }
 
     function renderIuranSimplePublik(d) {
