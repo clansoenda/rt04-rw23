@@ -773,6 +773,34 @@
   .portal-tile-cyan { background: linear-gradient(180deg, #27c8ea 0%, #007eb8 100%); }
   .portal-tile-rose { background: linear-gradient(180deg, #f43f5e 0%, #be123c 100%); }
   .portal-tile-navy { background: linear-gradient(180deg, #1863d6 0%, #082e8a 100%); }
+  .portal-admin-bar {
+    padding: 10px 10px 12px;
+    background: linear-gradient(180deg, #0a3366 0%, #072752 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+  }
+  .portal-admin-quick {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .portal-admin-pill {
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: inherit;
+    line-height: 1.2;
+  }
+  .portal-admin-pill:hover { background: rgba(255, 255, 255, 0.24); }
+  .portal-admin-pill svg { width: 15px; height: 15px; flex-shrink: 0; }
 
   /* Galeri Photo Kegiatan */
   .galeri-grid {
