@@ -629,21 +629,22 @@
         }
 
         const headerAlbum =
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--abu-garis);">' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-          '<button type="button" class="btn btn-secondary btn-sm" onclick="tutupAlbumKategori()">&larr; Semua Kategori</button>' +
-          '<div><strong style="font-size:15px;color:#14532d;">' + esc(galeriAlbumAktif) + '</strong> ' +
-          '<span class="badge badge-green">' + fotoKategori.length + ' Photo</span></div>' +
+          '<div class="album-header-bar">' +
+          '<div class="album-header-left">' +
+          '<button type="button" class="btn btn-secondary btn-sm album-back-inline" onclick="tutupAlbumKategori()">&larr; Semua Kategori</button>' +
+          '<div class="album-header-title-wrap"><strong class="album-header-title">' + esc(galeriAlbumAktif) + '</strong> ' +
+          '<span class="badge badge-green album-header-badge">' + fotoKategori.length + ' Photo</span></div>' +
           '</div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          '<div class="album-header-right">' +
           '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomFotoGaleri(\'' + esc(fotoKategori[0].id) + '\')">Lihat Slide (' + fotoKategori.length + ')</button>' +
           (d.bolehKelola
-            ? '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto(\'\', \'' + esc(galeriAlbumAktif) + '\')">+ Tambah Photo</button>'
+            ? '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto(\'\', \'' + esc(galeriAlbumAktif) + '\')">+ Photo</button>'
             : '') +
           '</div>' +
           '</div>';
 
-        const gridIsi = '<div class="galeri-grid">' + fotoKategori.map(function (item) {
+        const gridClass = fotoKategori.length === 1 ? 'galeri-grid galeri-single' : 'galeri-grid';
+        const gridIsi = '<div class="' + gridClass + '">' + fotoKategori.map(function (item) {
           const aksiAdmin = d.bolehKelola
             ? ('<div class="galeri-actions">' +
               '<button type="button" class="btn btn-secondary btn-sm" style="flex:1;" onclick="bukaModalUnggahFoto(\'' + esc(item.id) + '\')">Ubah</button>' +
