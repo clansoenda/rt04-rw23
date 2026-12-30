@@ -511,54 +511,81 @@
     const rekapPerPeriodeMap = {};
     let totalIuranKeamanan = 0;
 
-    const rincianRumah = lunasKeamanan.map(function (t) {
-      const kk = kkMap[t.id_keluarga] || {};
-      const per = String(t.periode || '').substring(0, 7);
-      const nom = keAngka(t.terbayar) > 0 ? keAngka(t.terbayar) : keAngka(t.nominal);
-      totalIuranKeamanan += nom;
-      if (!rekapPerPeriodeMap[per]) {
-        rekapPerPeriodeMap[per] = { periode: per, jumlahRumah: 0, iuranKeamanan: 0, setorRw: 0, honorPenagih: 0, kasBersihPeriode: 0 };
-      }
-      rekapPerPeriodeMap[per].jumlahRumah += 1;
-      rekapPerPeriodeMap[per].iuranKeamanan += nom;
-      rekapPerPeriodeMap[per].setorRw += tarifSetorRw;
-      rekapPerPeriodeMap[per].honorPenagih += tarifHonorPenagih;
-      rekapPerPeriodeMap[per].kasBersihPeriode += (nom - tarifSetorRw - tarifHonorPenagih);
+      // Hitung seluruh tagihan keamanan per periode untuk d.bulanan (lunas vs total tagihan)
+      const bulananMap = {};
+      (tagihanList || []).forEach(function (t) {
+        const adalahKeamanan = jenisKeamanan[t.id_jenis_iuran] || String(t.nama_iuran || '').toLowerCase().indexOf('keamanan') > -1;
+        if (!adalahKeamanan) return;
+        const per = String(t.periode || '').substring(0, 7);
+        if (periodeFilter && per !== periodeFilter) return;
+        if (tahunFilter && per.indexOf(tahunFilter) !== 0) return;
+        if (!bulananMap[per]) {
+          bulananMap[per] = { periode: per, rumahLunas: 0, jumlahTagihan: 0, iuranKeamanan: 0, setorRw: 0, honorPenagih: 0, sisaBersih: 0 };
+        }
+        bulananMap[per].jumlahTagihan += 1;
+      });
+
+      const rincianRumah = lunasKeamanan.map(function (t) {
+        const kk = kkMap[t.id_keluarga] || {};
+        const per = String(t.periode || '').substring(0, 7);
+        const nom = keAngka(t.terbayar) > 0 ? keAngka(t.terbayar) : keAngka(t.nominal);
+        totalIuranKeamanan += nom;
+        if (!rekapPerPeriodeMap[per]) {
+          rekapPerPeriodeMap[per] = { periode: per, jumlahRumah: 0, iuranKeamanan: 0, setorRw: 0, honorPenagih: 0, kasBersihPeriode: 0 };
+        }
+        rekapPerPeriodeMap[per].jumlahRumah += 1;
+        rekapPerPeriodeMap[per].iuranKeamanan += nom;
+        rekapPerPeriodeMap[per].setorRw += tarifSetorRw;
+        rekapPerPeriodeMap[per].honorPenagih += tarifHonorPenagih;
+        rekapPerPeriodeMap[per].kasBersihPeriode += (nom - tarifSetorRw - tarifHonorPenagih);
+
+        if (bulananMap[per]) {
+          bulananMap[per].rumahLunas += 1;
+          bulananMap[per].iuranKeamanan += nom;
+          bulananMap[per].setorRw += tarifSetorRw;
+          bulananMap[per].honorPenagih += tarifHonorPenagih;
+          bulananMap[per].sisaBersih += (nom - tarifSetorRw - tarifHonorPenagih);
+        }
+        return {
+          idTagihan: t.id,
+          periode: per,
+          blok: kk.blok || '',
+          noRumah: kk.no_rumah || '-',
+          kepalaKeluarga: kk.kepala_keluarga || '-',
+          namaIuran: t.nama_iuran,
+          nominalIuran: nom,
+          setorRw: tarifSetorRw,
+          honorPenagih: tarifHonorPenagih,
+          sisaKasRt: nom - tarifSetorRw - tarifHonorPenagih
+        };
+      });
+
+      rincianRumah.sort(bandingkanBlokNoRumah);
+      const rekapPerPeriode = Object.keys(rekapPerPeriodeMap).sort().reverse().map(function (k) { return rekapPerPeriodeMap[k]; });
+      const bulanan = Object.keys(bulananMap).sort().reverse().map(function (k) { return bulananMap[k]; });
+      const jumlahTagihanKeamanan = bulanan.reduce(function (acc, b) { return acc + b.jumlahTagihan; }, 0);
+      const jumlahRumahLunas = lunasKeamanan.length;
+      const totalSetorRw = jumlahRumahLunas * tarifSetorRw;
+      const totalHonorPenagih = jumlahRumahLunas * tarifHonorPenagih;
+      const saldoKas = (totalIuranKeamanan + saldoLama) - (totalSetorRw + totalHonorPenagih);
+
       return {
-        idTagihan: t.id,
-        periode: per,
-        blok: kk.blok || '',
-        noRumah: kk.no_rumah || '-',
-        kepalaKeluarga: kk.kepala_keluarga || '-',
-        namaIuran: t.nama_iuran,
-        nominalIuran: nom,
-        setorRw: tarifSetorRw,
-        honorPenagih: tarifHonorPenagih,
-        sisaKasRt: nom - tarifSetorRw - tarifHonorPenagih
+        periodeFilter: periodeFilter,
+        tarifSetorRw: tarifSetorRw,
+        tarifHonorPenagih: tarifHonorPenagih,
+        jumlahRumahLunas: jumlahRumahLunas,
+        estimasiPenuhSetorRw: Math.max(jumlahTagihanKeamanan, jumlahRumahLunas) * tarifSetorRw,
+        estimasiPenuhHonor: Math.max(jumlahTagihanKeamanan, jumlahRumahLunas) * tarifHonorPenagih,
+        iuranKeamanan: totalIuranKeamanan,
+        saldoLama: saldoLama,
+        setorRw: totalSetorRw,
+        honorPenagih: totalHonorPenagih,
+        totalPotongan: totalSetorRw + totalHonorPenagih,
+        saldoKas: saldoKas,
+        bulanan: bulanan,
+        rekapPerPeriode: rekapPerPeriode,
+        rincianRumah: rincianRumah
       };
-    });
-
-    rincianRumah.sort(bandingkanBlokNoRumah);
-    const rekapPerPeriode = Object.keys(rekapPerPeriodeMap).sort().reverse().map(function (k) { return rekapPerPeriodeMap[k]; });
-    const jumlahRumahLunas = lunasKeamanan.length;
-    const totalSetorRw = jumlahRumahLunas * tarifSetorRw;
-    const totalHonorPenagih = jumlahRumahLunas * tarifHonorPenagih;
-    const saldoKas = (totalIuranKeamanan + saldoLama) - (totalSetorRw + totalHonorPenagih);
-
-    return {
-      periodeFilter: periodeFilter,
-      tarifSetorRw: tarifSetorRw,
-      tarifHonorPenagih: tarifHonorPenagih,
-      jumlahRumahLunas: jumlahRumahLunas,
-      iuranKeamanan: totalIuranKeamanan,
-      saldoLama: saldoLama,
-      setorRw: totalSetorRw,
-      honorPenagih: totalHonorPenagih,
-      totalPotongan: totalSetorRw + totalHonorPenagih,
-      saldoKas: saldoKas,
-      rekapPerPeriode: rekapPerPeriode,
-      rincianRumah: rincianRumah
-    };
   }
 
   // ============================================================
@@ -732,26 +759,44 @@
       const saldoKotor = saldoAwal + totalIn - totalOut;
       const saldoBersih = saldoKotor - rekapRw.setorRw - rekapRw.honorPenagih;
 
+      const agendaMapped = (agdList || []).map(function (a) {
+        return {
+          id: a.id,
+          judul: a.judul,
+          kategori: a.kategori,
+          tanggal: a.tanggal,
+          waktuMulai: a.waktu_mulai || '',
+          lokasi: a.lokasi || ''
+        };
+      });
+
       return {
+        periode: perIni,
         ringkasan: {
           periodeIni: perIni,
+          jumlahKk: kkAktif.length,
           totalKeluargaAktif: kkAktif.length,
           targetTotalRumah: keAngka(p.total_rumah || 97),
+          jumlahWarga: wrgAktif.length,
           totalWargaAktif: wrgAktif.length,
           wargaLaki: wrgAktif.filter(function (w) { return w.jenis_kelamin === 'L'; }).length,
           wargaPerempuan: wrgAktif.filter(function (w) { return w.jenis_kelamin === 'P'; }).length,
           saldoKas: saldoBersih,
+          kasUangLama: keAngka(p.kas_uang_lama || 0),
+          iuranKeamanan: rekapRw.iuranKeamanan,
           iuranLunas: iuranLunas,
           iuranSebagian: 0,
           iuranBelumBayar: iuranBelumBayar,
           iuranMenunggak: iuranMenunggak,
           nominalTunggakan: nominalTunggakan,
+          totalTunggakanNominal: nominalTunggakan,
           setorRw: rekapRw.setorRw,
           honorPenagih: rekapRw.honorPenagih
         },
         grafikKas: grafikKas,
         pengumumanTerbaru: pgmList || [],
-        agendaMendatang: agdList || []
+        agendaTerdekat: agendaMapped,
+        agendaMendatang: agendaMapped
       };
     },
 
@@ -1032,6 +1077,11 @@
       if (error) throw new Error(error.message);
       await catatLog(user, 'HAPUS_WARGA', 'Warga', payload.idWarga, 'Menghapus anggota warga');
       return { pesan: 'Data warga berhasil dihapus.' };
+    },
+
+    'warga.persetujuanWa': async function (payload) {
+      await wajibPengurus();
+      return { ok: true, setujuWhatsApp: keBoolean(payload && payload.setuju) };
     },
 
     'warga.imporExcel': async function (payload) {
@@ -1782,31 +1832,78 @@
     // ============================================================
     'wa.daftar': async function (filter) {
       await wajibPengurus();
-      const per = String((filter && filter.periode) || periodeSekarang()).trim();
-      const tagihanRes = await handlers['iuran.daftarTagihan']({ periode: per });
-      const p = await bacaPengaturanMap();
-      const { data: riwayat } = await sb.from('riwayat_wa').select('*').order('waktu', { ascending: false }).limit(50);
+      const per = String((filter && filter.periode) || '').trim();
+      const hanyaMenunggak = Boolean(filter && filter.hanyaMenunggak);
+      const [tagihanRes, p, { data: riwayatRows }, { data: kkList }] = await Promise.all([
+        handlers['iuran.daftarTagihan']({ periode: per }),
+        bacaPengaturanMap(),
+        sb.from('riwayat_wa').select('*').order('waktu', { ascending: false }).limit(60),
+        sb.from('keluarga').select('id, kepala_keluarga, blok, no_rumah')
+      ]);
 
-      const daftar = tagihanRes.tagihan.filter(function (t) { return t.status !== 'Lunas' && t.sisa > 0; }).map(function (t) {
-        const pesan = 'Yth. Bapak/Ibu *' + t.kepalaKeluarga + '* (' + (t.blok ? t.blok + ' ' : '') + t.noRumah + '),\n\n' +
+      const kkMap = {};
+      (kkList || []).forEach(function (k) { kkMap[k.id] = k; });
+      const riwayatTerakhirByTagihan = {};
+      (riwayatRows || []).forEach(function (r) {
+        if (r.id_tagihan && !riwayatTerakhirByTagihan[r.id_tagihan]) {
+          riwayatTerakhirByTagihan[r.id_tagihan] = r.status + ' (' + String(r.waktu || '').substring(0, 10) + ')';
+        }
+      });
+
+      const daftar = tagihanRes.tagihan.filter(function (t) {
+        if (t.status === 'Lunas' || t.sisa <= 0) return false;
+        if (hanyaMenunggak && t.status !== 'Menunggak') return false;
+        return true;
+      }).map(function (t) {
+        const labelRumah = (t.blok ? (t.blok + ' ') : '') + (t.noRumah || '-');
+        const pesan = 'Yth. Bapak/Ibu *' + t.kepalaKeluarga + '* (' + labelRumah + '),\n\n' +
           'Pengingat ramah iuran *' + t.namaIuran + '* periode *' + formatPeriodeIndo(t.periode) + '* sebesar *' + formatRupiah(t.sisa) + '*.\n' +
           'Pembayaran dapat dilakukan via QRIS di Portal Digital ' + (p.nama_rt || 'RT 04') + '. Terima kasih.';
         const waClean = normWa(t.noWa);
-        return Object.assign({}, t, {
+        return {
+          idTagihan: t.id,
+          idKeluarga: t.idKeluarga,
+          kepalaKeluarga: t.kepalaKeluarga,
+          blok: t.blok,
+          noRumah: labelRumah,
+          noWa: t.noWa,
+          setujuWhatsApp: t.setujuWhatsApp,
+          namaIuran: t.namaIuran,
+          periode: formatPeriodeIndo(t.periode),
+          periodeRaw: t.periode,
+          sisa: t.sisa,
+          statusTagihan: t.status,
+          statusTerakhir: riwayatTerakhirByTagihan[t.id] || 'Belum pernah dikirim',
           waUrl: waClean ? ('https://wa.me/' + waClean + '?text=' + encodeURIComponent(pesan)) : ''
-        });
+        };
       });
 
+      const riwayat = (riwayatRows || []).map(function (r) {
+        const kk = kkMap[r.id_keluarga] || {};
+        return {
+          id: r.id,
+          dibuatPada: r.waktu || '',
+          namaPenerima: kk.kepala_keluarga || '-',
+          noWa: r.no_wa || '-',
+          mode: r.jenis_kirim || 'Manual',
+          status: r.status || '-',
+          pesanRingkas: r.pesan_ringkas || ''
+        };
+      });
+
+      const statusCloudObj = {
+        siap: false,
+        templateNama: p.wa_template_nama || '',
+        jedaHari: keAngka(p.wa_jeda_pengingat_hari || 7),
+        alasanBelumSiap: 'Menggunakan pengiriman WhatsApp manual 1-klik (gratis tanpa biaya Cloud API).'
+      };
+
       return {
-        periode: per,
+        periode: per || periodeSekarang(),
         daftar: daftar,
-        riwayat: riwayat || [],
-        statusCloud: {
-          siap: false,
-          templateNama: p.wa_template_nama || '',
-          jedaHari: keAngka(p.wa_jeda_pengingat_hari || 7),
-          alasanBelumSiap: 'Menggunakan pengiriman WhatsApp manual 1-klik (gratis tanpa biaya Cloud API).'
-        }
+        riwayat: riwayat,
+        statusCloudApi: statusCloudObj,
+        statusCloud: statusCloudObj
       };
     },
 
@@ -1824,6 +1921,20 @@
         oleh: user.nama
       });
       return { ok: true };
+    },
+
+    'wa.simpanKredensial': async function (data) {
+      const user = await wajibPengurus(['Administrator']);
+      const rows = [];
+      if (data.phoneNumberId !== undefined) rows.push({ kunci: 'wa_cloud_phone_number_id', nilai: String(data.phoneNumberId || ''), diperbarui_oleh: user.nama });
+      if (data.accessToken) rows.push({ kunci: 'wa_cloud_access_token', nilai: String(data.accessToken), diperbarui_oleh: user.nama });
+      if (rows.length) await sb.from('pengaturan_rahasia').upsert(rows, { onConflict: 'kunci' });
+      return { pesan: 'Kredensial WhatsApp Cloud API disimpan di tabel terenkripsi Admin.' };
+    },
+
+    'wa.jalankanOtomatis': async function () {
+      await wajibPengurus(['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW']);
+      return { terkirim: 0, dilewati: 0, pesan: 'Gunakan tombol Kirim Pengingat manual 1-klik.' };
     },
 
     // ============================================================
@@ -1878,9 +1989,10 @@
         const nom = keAngka(k.nominal);
         if (k.jenis === 'Pemasukan') totalIn += nom; else totalOut += nom;
         const keyKat = k.jenis + '|' + (k.kategori || 'Lainnya');
-        if (!kategoriMap[keyKat]) kategoriMap[keyKat] = { jenis: k.jenis, kategori: k.kategori || 'Lainnya', total: 0, jumlah: 0 };
+        if (!kategoriMap[keyKat]) kategoriMap[keyKat] = { jenis: k.jenis, kategori: k.kategori || 'Lainnya', total: 0, jumlah: 0, jumlahTransaksi: 0 };
         kategoriMap[keyKat].total += nom;
         kategoriMap[keyKat].jumlah += 1;
+        kategoriMap[keyKat].jumlahTransaksi += 1;
         return {
           id: k.id,
           tanggal: k.tanggal,
