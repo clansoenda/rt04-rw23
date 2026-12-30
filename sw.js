@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rt04-rw23-pwa-v23';
+const CACHE_NAME = 'rt04-rw23-pwa-v24';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,12 @@ const STATIC_ASSETS = [
   './app.js',
   './rt.jpeg',
   './denah-rt04.jpg',
+  './header-warga.jpg',
+  './header-iuran.jpg',
+  './header-informasi.jpg',
+  './header-kas.jpg',
+  './header-photo.jpg',
+  './header-pengaturan.jpg',
   './manifest.json',
   './icon-192.png',
   './icon-512.png'

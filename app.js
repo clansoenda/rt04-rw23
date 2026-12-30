@@ -343,6 +343,44 @@
       bukaModal('Menu Navigasi', html);
     };
 
+    const MENU_HEADER_BANNERS = {
+      warga: 'header-warga.jpg',
+      iuran: 'header-iuran.jpg',
+      informasi: 'header-informasi.jpg',
+      kas: 'header-kas.jpg',
+      setorrw: 'header-kas.jpg',
+      dashboard: 'header-kas.jpg',
+      photo: 'header-photo.jpg',
+      pengaturan: 'header-pengaturan.jpg',
+      whatsapp: 'header-pengaturan.jpg'
+    };
+
+    function terapkanHeaderMenu(idMenu) {
+      var fileBanner = MENU_HEADER_BANNERS[idMenu] || '';
+      var bannerWrap = document.getElementById('menu-hero-banner');
+      var mainArea = document.querySelector('.main-area');
+      if (!bannerWrap && mainArea) {
+        bannerWrap = document.createElement('div');
+        bannerWrap.id = 'menu-hero-banner';
+        bannerWrap.className = 'menu-hero-banner';
+        bannerWrap.innerHTML = '<img id="menu-hero-banner-img" src="" alt="RT04 SMART 4.0">';
+        mainArea.insertBefore(bannerWrap, mainArea.firstChild);
+      }
+      if (!bannerWrap) return;
+      if (!fileBanner || idMenu === 'beranda' || idMenu === 'denah') {
+        bannerWrap.style.display = 'none';
+        return;
+      }
+      var bannerUrl = window.GAS_API_URL
+        ? ('./' + fileBanner)
+        : ('https://clansoenda.github.io/rt04-rw23/' + fileBanner);
+      var imgEl = document.getElementById('menu-hero-banner-img');
+      if (imgEl && imgEl.getAttribute('src') !== bannerUrl) {
+        imgEl.setAttribute('src', bannerUrl);
+      }
+      bannerWrap.style.display = 'block';
+    }
+
     window.bukaHalaman = function (idMenu, dariPopState) {
       if (['surat', 'pengaduan', 'inventaris'].indexOf(idMenu) > -1) {
         toast('Menu ini sedang dinonaktifkan sementara.', 'error');
@@ -357,6 +395,7 @@
       }
       STATE.menuAktif = idMenu;
       document.body.classList.toggle('mode-beranda-penuh', idMenu === 'beranda');
+      terapkanHeaderMenu(idMenu);
       var backWrap = document.getElementById('floating-back-wrap');
       if (!backWrap) {
         backWrap = document.createElement('div');
