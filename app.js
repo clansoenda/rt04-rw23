@@ -762,11 +762,17 @@
         ? '<button type="button" class="btn btn-secondary btn-sm" onclick="tutupAlbumKategori()">&larr; Semua Kategori</button>'
         : '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Kembali</button>';
       if (d.bolehKelola) {
-        actions += '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto(\'\', \'' + esc(galeriAlbumAktif) + '\')">+ Unggah Photo</button>';
+        actions += '<button type="button" class="btn btn-sm btn-camera-rose" onclick="mulaiJepretKameraLangsung(\'' + esc(galeriAlbumAktif) + '\')" title="Buka kamera & langsung upload">' + ICONS.photo + '<span>Ambil Photo</span></button>';
+        actions += '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto(\'\', \'' + esc(galeriAlbumAktif) + '\')">+ Unggah</button>';
       } else if (adalahModePublik()) {
-        actions += '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaModalLogin()">Masuk Pengurus</button>';
+        actions += '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaModalLogin(\'photo\')">Masuk Pengurus</button>';
       }
       document.getElementById('topbar-actions').innerHTML = actions;
+
+      const fabKameraHtml = d.bolehKelola
+        ? ('<input type="file" id="galeri-kamera-cepat" accept="image/*" capture="environment" style="display:none" onchange="prosesHasilKameraLangsung(this)">' +
+          '<button type="button" class="fab-camera-photo" onclick="mulaiJepretKameraLangsung(\'' + esc(galeriAlbumAktif) + '\')" title="Ambil Photo Kamera & Langsung Upload">' + ICONS.photo + '</button>')
+        : '';
 
       // Jika belum ada foto sama sekali
       if (!d.foto.length) {
@@ -783,9 +789,12 @@
             : 'Bingkai album dokumentasi kegiatan warga RT 04 / RW 23 akan tampil di sini.') +
           '</div>' +
           (d.bolehKelola
-            ? '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto()">+ Unggah Photo Pertama</button>'
+            ? ('<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+              '<button type="button" class="btn btn-sm btn-camera-rose" onclick="mulaiJepretKameraLangsung(\'\')">' + ICONS.photo + '<span>Ambil Photo Kamera</span></button>' +
+              '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto()">+ Unggah dari Galeri</button>' +
+              '</div>')
             : '') +
-          '</div></div>';
+          '</div></div>' + fabKameraHtml;
         document.getElementById('main-content').innerHTML = kosongHtml;
         return;
       }
@@ -811,7 +820,8 @@
           '<div class="album-header-right">' +
           '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomFotoGaleri(\'' + esc(fotoKategori[0].id) + '\')">Lihat Slide (' + fotoKategori.length + ')</button>' +
           (d.bolehKelola
-            ? '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto(\'\', \'' + esc(galeriAlbumAktif) + '\')">+ Photo</button>'
+            ? ('<button type="button" class="btn btn-sm btn-camera-rose" onclick="mulaiJepretKameraLangsung(\'' + esc(galeriAlbumAktif) + '\')">' + ICONS.photo + '<span>Kamera</span></button>' +
+              '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto(\'\', \'' + esc(galeriAlbumAktif) + '\')">+ Galeri</button>')
             : '') +
           '</div>' +
           '</div>';
@@ -837,7 +847,7 @@
             '</div>';
         }).join('') + '</div>';
 
-        document.getElementById('main-content').innerHTML = '<div class="card">' + headerAlbum + gridIsi + '</div>';
+        document.getElementById('main-content').innerHTML = '<div class="card">' + headerAlbum + gridIsi + '</div>' + fabKameraHtml;
         return;
       }
 
@@ -885,8 +895,156 @@
       }).join('') + '</div>';
 
       STATE.cache.daftarAlbumGaleri = daftarAlbum;
-      document.getElementById('main-content').innerHTML = '<div class="card">' + toolbar + bingkaiHtml + '</div>';
+      document.getElementById('main-content').innerHTML = '<div class="card">' + toolbar + bingkaiHtml + '</div>' + fabKameraHtml;
     }
+
+    // ============================================================
+    // AMBIL PHOTO KAMERA HP -> LANGSUNG UPLOAD OTOMATIS
+    // ============================================================
+    let targetKategoriKameraCepat = '';
+    let bufferFotoKameraCepat = null;
+
+    window.mulaiJepretKameraLangsung = function (kategoriLangsung) {
+      targetKategoriKameraCepat = String(kategoriLangsung || galeriAlbumAktif || '').trim();
+      let inputCam = document.getElementById('galeri-kamera-cepat');
+      if (!inputCam) {
+        inputCam = document.createElement('input');
+        inputCam.type = 'file';
+        inputCam.id = 'galeri-kamera-cepat';
+        inputCam.accept = 'image/*';
+        inputCam.setAttribute('capture', 'environment');
+        inputCam.style.display = 'none';
+        inputCam.onchange = function () { prosesHasilKameraLangsung(inputCam); };
+        document.body.appendChild(inputCam);
+      }
+      inputCam.value = '';
+      inputCam.click();
+    };
+
+    function kirimFotoKameraKeServer(kompresObj, kategoriDipilih, judulOpsional) {
+      const kat = String(kategoriDipilih || 'Kegiatan Warga').trim() || 'Kegiatan Warga';
+      const hariIni = new Date().toISOString().substring(0, 10);
+      const judul = String(judulOpsional || '').trim() || kat;
+      toast('Mengunggah photo kamera ke "' + kat + '"...', 'success');
+
+      return api('galeri.simpan', {
+        judul: judul,
+        kategori: kat,
+        tanggal: hariIni,
+        keterangan: '',
+        daftarFoto: [kompresObj]
+      }).then(function () {
+        tutupModal();
+        toast('Photo berhasil diambil & langsung terunggah ke "' + kat + '"!');
+        muatGaleriFoto({ album: kat });
+      }).catch(function (err) {
+        toast(err.message, 'error');
+      });
+    }
+
+    window.prosesHasilKameraLangsung = function (inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      toast('Memproses hasil kamera...', 'success');
+
+      kompresGambarKeDataUrl(file, 1150, 0.82).then(function (hasil) {
+        // Jika sudah berada di dalam suatu bingkai kategori, LANGSUNG UPLOAD tanpa tanya apa-apa lagi!
+        if (targetKategoriKameraCepat) {
+          kirimFotoKameraKeServer(hasil, targetKategoriKameraCepat, targetKategoriKameraCepat);
+          return;
+        }
+
+        // Jika dijepret dari halaman luar (belum pilih bingkai), tampilkan pilihan kategori 1-ketuk -> langsung upload!
+        bufferFotoKameraCepat = hasil;
+        const list = (STATE.cache.galeri && STATE.cache.galeri.foto) || [];
+        const semuaKat = daftarKategoriUnikGaleri(list);
+        const tombolKat = semuaKat.map(function (k, idx) {
+          return '<button type="button" class="quick-cat-btn" data-qkat="' + esc(k) + '" onclick="unggahKameraKeKategoriPilihan(this.getAttribute(\'data-qkat\'))">&#128247; ' + esc(k) + '</button>';
+        }).join('');
+
+        const htmlPilih =
+          '<div style="text-align:center;margin-bottom:10px;">' +
+          '<img src="' + hasil.base64 + '" alt="Hasil Kamera" style="max-height:170px;max-width:100%;border-radius:10px;border:1px solid #cbd5e1;">' +
+          '</div>' +
+          '<div style="font-size:13px;font-weight:600;color:#14532d;margin-bottom:4px;">Ketuk kategori untuk langsung mengunggah photo ini:</div>' +
+          '<div class="quick-cat-grid">' + tombolKat + '</div>' +
+          '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #e5e7eb;display:flex;gap:6px;">' +
+          '<input type="text" id="qcam-kat-baru" placeholder="Atau ketik nama acara baru..." style="flex:1;">' +
+          '<button type="button" class="btn btn-primary btn-sm" onclick="unggahKameraKeKategoriBaru()">Simpan</button>' +
+          '</div>';
+        bukaModal('Pilih Bingkai Kategori (1-Ketuk Upload)', htmlPilih);
+      }).catch(function (err) {
+        toast(err.message, 'error');
+      });
+    };
+
+    window.unggahKameraKeKategoriPilihan = function (kat) {
+      if (!bufferFotoKameraCepat) return;
+      const obj = bufferFotoKameraCepat;
+      bufferFotoKameraCepat = null;
+      bukaModal('Mengunggah Photo...', '<div style="padding:18px 0;text-align:center;color:#14532d;font-weight:600;">Sedang menyimpan photo ke Google Drive &amp; Supabase...</div>');
+      kirimFotoKameraKeServer(obj, kat, kat);
+    };
+
+    window.unggahKameraKeKategoriBaru = function () {
+      const inp = document.getElementById('qcam-kat-baru');
+      const katBaru = String((inp && inp.value) || '').trim();
+      if (!katBaru) {
+        toast('Ketik nama kategori acara terlebih dahulu.', 'error');
+        return;
+      }
+      unggahKameraKeKategoriPilihan(katBaru);
+    };
+
+    window.jepretKameraDariModal = function () {
+      const inpCam = document.getElementById('galeri-modal-kamera');
+      if (inpCam) {
+        inpCam.value = '';
+        inpCam.click();
+      }
+    };
+
+    window.prosesKameraDariModalLangsungUpload = function (inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const selKatEl = document.getElementById('galeri-form-kat');
+      const katBaruEl = document.getElementById('galeri-kat-baru');
+      const judulEl = document.getElementById('galeri-judul');
+      const tglEl = document.getElementById('galeri-tanggal');
+      const ketEl = document.getElementById('galeri-ket');
+
+      let kategori = selKatEl ? selKatEl.value : 'Kegiatan Warga';
+      if (kategori === '__BARU__') {
+        kategori = String((katBaruEl && katBaruEl.value) || '').trim();
+        if (!kategori) {
+          toast('Isi Nama Kategori / Acara Baru terlebih dahulu.', 'error');
+          return;
+        }
+      }
+      const judul = String((judulEl && judulEl.value) || '').trim() || kategori;
+      const tanggal = (tglEl && tglEl.value) || new Date().toISOString().substring(0, 10);
+      const keterangan = String((ketEl && ketEl.value) || '').trim();
+
+      const btn = document.getElementById('btn-simpan-galeri');
+      if (btn) { btn.disabled = true; btn.textContent = 'Mengunggah hasil kamera...'; }
+
+      kompresGambarKeDataUrl(file, 1150, 0.82).then(function (hasil) {
+        return api('galeri.simpan', {
+          judul: judul,
+          kategori: kategori,
+          tanggal: tanggal,
+          keterangan: keterangan,
+          daftarFoto: [hasil]
+        });
+      }).then(function () {
+        tutupModal();
+        toast('Photo dari kamera berhasil langsung diunggah!');
+        muatGaleriFoto({ album: kategori });
+      }).catch(function (err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Unggah & Simpan Photo'; }
+        toast(err.message, 'error');
+      });
+    };
 
     window.bukaAlbumKategoriByIdx = function (idx) {
       const daftar = (STATE.cache && STATE.cache.daftarAlbumGaleri) || [];
@@ -971,8 +1129,15 @@
         '<input type="text" id="galeri-kat-baru" placeholder="Misal: Acara 17 Agustus 2027"></div>' +
         '<div class="form-group"><label>Judul Kegiatan *</label>' +
         '<input type="text" id="galeri-judul" required placeholder="Misal: Lomba &amp; Malam Kebersamaan RT 04" value="' + esc(existing ? existing.judul : '') + '"></div>' +
+        (!existing
+          ? ('<div class="form-group">' +
+            '<label>Ambil Langsung dengan Kamera HP (Otomatis Upload)</label>' +
+            '<input type="file" id="galeri-modal-kamera" accept="image/*" capture="environment" style="display:none" onchange="prosesKameraDariModalLangsungUpload(this)">' +
+            '<button type="button" class="btn btn-block btn-camera-rose" onclick="jepretKameraDariModal()">' + ICONS.photo + '<span>Buka Kamera &amp; Langsung Upload Photo</span></button>' +
+            '</div>')
+          : '') +
         '<div class="form-group">' +
-        '<label>' + (existing ? 'Ganti Photo (Opsional)' : 'Pilih Photo dari HP / Laptop * (Bisa pilih banyak sekaligus)') + '</label>' +
+        '<label>' + (existing ? 'Ganti Photo (Opsional)' : 'Atau Pilih Photo dari Galeri HP / Laptop (Bisa banyak sekaligus)') + '</label>' +
         '<input type="file" id="galeri-file-input" accept="image/*" ' + (existing ? '' : 'multiple ') + 'onchange="siapkanPreviewUnggahGaleri(this)">' +
         '<div id="galeri-upload-info" style="font-size:12px;color:var(--abu-muted);margin-top:4px;"></div>' +
         '<div id="galeri-preview-box" class="galeri-preview-strip"></div>' +
