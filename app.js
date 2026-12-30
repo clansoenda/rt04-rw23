@@ -458,7 +458,7 @@
         : '';
 
       const html =
-        '<div class="portal-home">' +
+        '<div class="portal-home' + (adalahAdmin ? ' portal-home-admin' : '') + '">' +
         '<div class="portal-canvas">' +
         '<img src="' + esc(posterUrl) + '" alt="Portal Digital RT 04 RW 23 Rindang Garden" class="portal-bg-img">' +
         '<div class="portal-menu-overlay">' +
