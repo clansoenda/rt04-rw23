@@ -31,6 +31,7 @@
       setorrw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/><path d="M8 14v3"/><path d="M12 14v3"/><path d="M16 14v3"/></svg>',
       surat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
       informasi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+      photo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
       pengaduan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
       inventaris: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
       pengaturan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
@@ -375,6 +376,7 @@
       switch (idMenu) {
         case 'beranda': muatBeranda(); break;
         case 'denah': muatDenah(); break;
+        case 'photo': muatGaleriFoto(); break;
         case 'dashboard': muatDashboard(); break;
         case 'warga': muatWarga(); break;
         case 'iuran': muatIuran(); break;
@@ -421,12 +423,17 @@
         '<div class="portal-canvas">' +
         '<img src="' + esc(posterUrl) + '" alt="Portal Digital RT 04 RW 23 Rindang Garden" class="portal-bg-img">' +
         '<div class="portal-menu-overlay">' +
+        '<div class="portal-menu-row-4">' +
         '<button type="button" class="portal-tile portal-tile-blue" onclick="bukaHalaman(\'denah\')">' + ICONS.denah + '<span class="portal-tile-lbl">Denah</span></button>' +
         '<button type="button" class="portal-tile portal-tile-green" onclick="bukaHalaman(\'warga\')">' + ICONS.warga + '<span class="portal-tile-lbl">Data Warga</span></button>' +
         '<button type="button" class="portal-tile portal-tile-purple" onclick="bukaHalaman(\'iuran\')">' + ICONS.iuran + '<span class="portal-tile-lbl">Iuran &amp; QRIS</span></button>' +
         '<button type="button" class="portal-tile portal-tile-orange" onclick="bukaHalaman(\'informasi\')">' + ICONS.informasi + '<span class="portal-tile-lbl">Informasi</span></button>' +
+        '</div>' +
+        '<div class="portal-menu-row-3">' +
         '<button type="button" class="portal-tile portal-tile-cyan" onclick="bukaHalaman(\'kas\')">' + ICONS.kas + '<span class="portal-tile-lbl">Kas RT/RW</span></button>' +
+        '<button type="button" class="portal-tile portal-tile-rose" onclick="bukaHalaman(\'photo\')">' + ICONS.photo + '<span class="portal-tile-lbl">Photo</span></button>' +
         '<button type="button" class="portal-tile portal-tile-navy" onclick="' + aksiPengaturan + '">' + ICONS.pengaturan + '<span class="portal-tile-lbl">Pengaturan</span></button>' +
+        '</div>' +
         '</div>' +
         '</div>' +
         adminQuickHtml +
@@ -459,6 +466,286 @@
         '<div style="margin-top:10px;font-size:12px;color:var(--abu-muted);">Ketuk / klik gambar denah untuk memperbesar (zoom).</div>' +
         '</div>';
     }
+
+    // ============================================================
+    // GALERI PHOTO KEGIATAN RT / RW
+    // ============================================================
+    const KATEGORI_GALERI = [
+      'Kegiatan Warga',
+      'Kerja Bakti',
+      'Malam Kebersamaan',
+      'Rapat Warga',
+      '17 Agustus / Hari Besar',
+      'Keamanan / Ronda',
+      'Sosial / Keagamaan',
+      'Lainnya'
+    ];
+    let galeriUploadBuffer = [];
+
+    function kompresGambarKeDataUrl(file, maxSisi, kualitas) {
+      return new Promise(function (resolve, reject) {
+        const reader = new FileReader();
+        reader.onerror = function () { reject(new Error('Gagal membaca file foto.')); };
+        reader.onload = function (ev) {
+          const img = new Image();
+          img.onerror = function () { reject(new Error('Format gambar tidak didukung.')); };
+          img.onload = function () {
+            let w = img.width;
+            let h = img.height;
+            const batas = maxSisi || 1150;
+            if (w > batas || h > batas) {
+              if (w >= h) {
+                h = Math.round((h * batas) / w);
+                w = batas;
+              } else {
+                w = Math.round((w * batas) / h);
+                h = batas;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', kualitas || 0.8);
+            const baseName = String(file.name || 'kegiatan').replace(/\.[^.]+$/, '');
+            resolve({
+              base64: dataUrl,
+              namaFile: baseName + '.jpg',
+              mimeType: 'image/jpeg'
+            });
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function muatGaleriFoto(filter) {
+      const f = filter || {};
+      document.getElementById('page-title').textContent = 'Photo Kegiatan';
+      document.getElementById('page-subtitle').textContent = 'Dokumentasi kegiatan warga RT 04 / RW 23 Rindang Garden';
+      document.getElementById('topbar-actions').innerHTML =
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Kembali</button>';
+
+      api('galeri.daftar', f).then(function (d) {
+        STATE.cache.galeri = d;
+        let actions = '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Kembali</button>';
+        if (d.bolehKelola) {
+          actions += '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto()">+ Unggah Photo</button>';
+        } else if (adalahModePublik()) {
+          actions += '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaModalLogin()">Masuk Pengurus</button>';
+        }
+        document.getElementById('topbar-actions').innerHTML = actions;
+
+        const cariVal = f.cari || '';
+        const katVal = f.kategori || '';
+        const katOptions = '<option value="">Semua Kategori</option>' + KATEGORI_GALERI.map(function (k) {
+          return '<option value="' + esc(k) + '"' + (katVal === k ? ' selected' : '') + '>' + esc(k) + '</option>';
+        }).join('');
+
+        const toolbar = '<div class="toolbar" style="margin-bottom:14px;"><div class="toolbar-filters">' +
+          '<input type="text" id="galeri-cari" placeholder="Cari judul / keterangan kegiatan..." value="' + esc(cariVal) + '">' +
+          '<select id="galeri-kat" onchange="terapkanFilterGaleri()">' + katOptions + '</select>' +
+          '<button type="button" class="btn btn-secondary btn-sm" onclick="terapkanFilterGaleri()">Cari</button>' +
+          '</div>' +
+          (d.bolehKelola
+            ? '<button type="button" class="btn btn-primary btn-sm desktop-only" onclick="bukaModalUnggahFoto()">+ Unggah Photo Kegiatan</button>'
+            : '') +
+          '</div>';
+
+        const cardsHtml = d.foto.length
+          ? ('<div class="galeri-grid">' + d.foto.map(function (item) {
+            const aksiAdmin = d.bolehKelola
+              ? ('<div class="galeri-actions">' +
+                '<button type="button" class="btn btn-secondary btn-sm" style="flex:1;" onclick="bukaModalUnggahFoto(\'' + esc(item.id) + '\')">Ubah</button>' +
+                '<button type="button" class="btn btn-danger btn-sm" style="flex:1;" onclick="hapusFotoKegiatan(\'' + esc(item.id) + '\', \'' + esc(item.judul) + '\')">Hapus</button>' +
+                '</div>')
+              : '';
+            return '<div class="galeri-card">' +
+              '<div class="galeri-thumb-wrap" onclick="bukaZoomFotoGaleri(\'' + esc(item.id) + '\')">' +
+              '<img id="galeri-img-' + esc(item.id) + '" src="' + esc(item.fotoSrc) + '" alt="' + esc(item.judul) + '" class="galeri-thumb" loading="lazy" onerror="muatFallbackFotoDrive(this, \'' + esc(item.id) + '\')">' +
+              '<span class="galeri-kat-pill">' + esc(item.kategori) + '</span>' +
+              '</div>' +
+              '<div class="galeri-body">' +
+              '<div class="galeri-title">' + esc(item.judul) + '</div>' +
+              '<div class="galeri-meta">' + esc(item.tanggal || '-') + (item.dibuatOleh ? (' &bull; ' + esc(item.dibuatOleh)) : '') + '</div>' +
+              (item.keterangan ? ('<div class="galeri-desc">' + esc(item.keterangan) + '</div>') : '') +
+              aksiAdmin +
+              '</div>' +
+              '</div>';
+          }).join('') + '</div>')
+          : ('<div style="text-align:center;padding:32px 16px;color:var(--abu-muted);">' +
+            '<div style="font-size:15px;font-weight:600;color:var(--teks);margin-bottom:6px;">Belum ada photo kegiatan RT/RW</div>' +
+            '<div style="font-size:13px;max-width:420px;margin:0 auto 14px;">' +
+            (d.bolehKelola
+              ? 'Klik tombol <strong>+ Unggah Photo</strong> untuk memasukkan foto-foto dokumentasi kegiatan warga.'
+              : 'Foto dokumentasi kegiatan warga RT 04 / RW 23 akan tampil di sini. Pengurus/Admin dapat login untuk mengunggah foto.') +
+            '</div>' +
+            (d.bolehKelola
+              ? '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto()">+ Unggah Photo Pertama</button>'
+              : '') +
+            '</div>');
+
+        document.getElementById('main-content').innerHTML = '<div class="card">' + toolbar + cardsHtml + '</div>';
+      }).catch(function (err) {
+        toast(err.message, 'error');
+      });
+    }
+
+    window.terapkanFilterGaleri = function () {
+      const cari = document.getElementById('galeri-cari') ? document.getElementById('galeri-cari').value : '';
+      const kategori = document.getElementById('galeri-kat') ? document.getElementById('galeri-kat').value : '';
+      muatGaleriFoto({ cari: cari, kategori: kategori });
+    };
+
+    window.muatFallbackFotoDrive = function (imgEl, idFoto) {
+      if (!imgEl || imgEl.dataset.fallbackTried === '1') return;
+      imgEl.dataset.fallbackTried = '1';
+      api('galeri.ambilGambar', { id: idFoto }).then(function (res) {
+        if (res && res.dataUrl) {
+          imgEl.src = res.dataUrl;
+          const list = (STATE.cache.galeri && STATE.cache.galeri.foto) || [];
+          const found = list.find(function (x) { return String(x.id) === String(idFoto); });
+          if (found) found.fotoSrc = res.dataUrl;
+        }
+      }).catch(function () { });
+    };
+
+    window.bukaZoomFotoGaleri = function (idFoto) {
+      const list = (STATE.cache.galeri && STATE.cache.galeri.foto) || [];
+      const item = list.find(function (x) { return String(x.id) === String(idFoto); });
+      if (!item) return;
+      const imgDom = document.getElementById('galeri-img-' + idFoto);
+      const srcAktif = (imgDom && imgDom.src) ? imgDom.src : item.fotoSrc;
+      bukaZoomGambar(srcAktif, item.judul + (item.tanggal ? (' (' + item.tanggal + ')') : ''));
+    };
+
+    window.bukaModalUnggahFoto = function (idEdit) {
+      const list = (STATE.cache.galeri && STATE.cache.galeri.foto) || [];
+      const existing = idEdit ? list.find(function (x) { return String(x.id) === String(idEdit); }) : null;
+      galeriUploadBuffer = [];
+      const hariIni = new Date().toISOString().substring(0, 10);
+
+      const katOpts = KATEGORI_GALERI.map(function (k) {
+        const sel = (existing && existing.kategori === k) ? ' selected' : '';
+        return '<option value="' + esc(k) + '"' + sel + '>' + esc(k) + '</option>';
+      }).join('');
+
+      const html =
+        '<form onsubmit="submitGaleriFoto(event)">' +
+        '<input type="hidden" id="galeri-id" value="' + esc(existing ? existing.id : '') + '">' +
+        (!existing
+          ? '<div class="notice notice-green" style="font-size:12.5px;">Anda dapat memilih <strong>1 atau beberapa photo sekaligus</strong> dari HP/Laptop. Foto otomatis dikompres agar cepat terunggah dan tersimpan di Google Drive RT04.</div>'
+          : '') +
+        '<div class="form-group"><label>Judul Kegiatan *</label>' +
+        '<input type="text" id="galeri-judul" required placeholder="Misal: Malam Kebersamaan Warga RT 04" value="' + esc(existing ? existing.judul : '') + '"></div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Kategori</label><select id="galeri-form-kat">' + katOpts + '</select></div>' +
+        '<div class="form-group"><label>Tanggal Kegiatan *</label><input type="date" id="galeri-tanggal" required value="' + esc(existing ? existing.tanggal : hariIni) + '"></div>' +
+        '</div>' +
+        '<div class="form-group">' +
+        '<label>' + (existing ? 'Ganti Photo (Opsional)' : 'Pilih Photo dari HP / Laptop * (Bisa pilih banyak sekaligus)') + '</label>' +
+        '<input type="file" id="galeri-file-input" accept="image/*" ' + (existing ? '' : 'multiple ') + 'onchange="siapkanPreviewUnggahGaleri(this)">' +
+        '<div id="galeri-upload-info" style="font-size:12px;color:var(--abu-muted);margin-top:4px;"></div>' +
+        '<div id="galeri-preview-box" class="galeri-preview-strip"></div>' +
+        '</div>' +
+        '<div class="form-group"><label>Atau Tautan Foto Google Drive (Opsional)</label>' +
+        '<input type="text" id="galeri-url-manual" placeholder="https://drive.google.com/file/d/..." value=""></div>' +
+        '<div class="form-group"><label>Keterangan Singkat (Opsional)</label>' +
+        '<textarea id="galeri-ket" rows="2" placeholder="Misal: Lokasi di Lorong E1-E2 bersama seluruh warga RT 04">' + esc(existing ? existing.keterangan : '') + '</textarea></div>' +
+        '<button type="submit" class="btn btn-primary btn-block" id="btn-simpan-galeri">' + (existing ? 'Simpan Perubahan' : 'Unggah &amp; Simpan Photo') + '</button>' +
+        '</form>';
+
+      bukaModal(existing ? 'Ubah Data Photo Kegiatan' : 'Unggah Photo Kegiatan RT/RW', html);
+    };
+
+    window.siapkanPreviewUnggahGaleri = function (inputEl) {
+      const files = Array.from((inputEl && inputEl.files) || []);
+      const infoEl = document.getElementById('galeri-upload-info');
+      const boxEl = document.getElementById('galeri-preview-box');
+      galeriUploadBuffer = [];
+      if (boxEl) boxEl.innerHTML = '';
+      if (!files.length) {
+        if (infoEl) infoEl.textContent = '';
+        return;
+      }
+      if (files.length > 12) {
+        toast('Maksimal 12 foto dalam satu kali unggah.', 'error');
+      }
+      const dipilih = files.slice(0, 12);
+      if (infoEl) infoEl.textContent = 'Memproses & mengompres ' + dipilih.length + ' foto...';
+
+      Promise.all(dipilih.map(function (f) { return kompresGambarKeDataUrl(f, 1150, 0.8); }))
+        .then(function (hasil) {
+          galeriUploadBuffer = hasil;
+          if (infoEl) infoEl.textContent = hasil.length + ' foto siap diunggah.';
+          if (boxEl) {
+            boxEl.innerHTML = hasil.map(function (h) {
+              return '<div class="galeri-preview-item"><img src="' + h.base64 + '" alt="Preview"></div>';
+            }).join('');
+          }
+        })
+        .catch(function (err) {
+          if (infoEl) infoEl.textContent = '';
+          toast(err.message, 'error');
+        });
+    };
+
+    window.submitGaleriFoto = function (e) {
+      e.preventDefault();
+      const id = document.getElementById('galeri-id').value;
+      const judul = document.getElementById('galeri-judul').value;
+      const kategori = document.getElementById('galeri-form-kat').value;
+      const tanggal = document.getElementById('galeri-tanggal').value;
+      const keterangan = document.getElementById('galeri-ket').value;
+      const fotoUrl = document.getElementById('galeri-url-manual').value.trim();
+
+      if (!id && galeriUploadBuffer.length === 0 && !fotoUrl) {
+        toast('Pilih minimal 1 foto dari HP/Laptop atau isi tautan foto.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-simpan-galeri');
+      btn.disabled = true;
+      btn.textContent = id ? 'Menyimpan...' : ('Mengunggah ' + Math.max(1, galeriUploadBuffer.length) + ' foto...');
+
+      const payload = {
+        id: id,
+        judul: judul,
+        kategori: kategori,
+        tanggal: tanggal,
+        keterangan: keterangan,
+        fotoUrl: fotoUrl
+      };
+      if (id) {
+        if (galeriUploadBuffer[0]) {
+          payload.fotoBase64 = galeriUploadBuffer[0].base64;
+          payload.namaFile = galeriUploadBuffer[0].namaFile;
+          payload.mimeType = galeriUploadBuffer[0].mimeType;
+        }
+      } else {
+        payload.daftarFoto = galeriUploadBuffer;
+      }
+
+      api('galeri.simpan', payload).then(function (res) {
+        tutupModal();
+        toast(id ? 'Data photo kegiatan diperbarui.' : (res.disimpan + ' photo kegiatan berhasil diunggah.'));
+        muatGaleriFoto();
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = id ? 'Simpan Perubahan' : 'Unggah & Simpan Photo';
+        toast(err.message, 'error');
+      });
+    };
+
+    window.hapusFotoKegiatan = function (idFoto, judul) {
+      if (!confirm('Hapus photo kegiatan "' + judul + '"?')) return;
+      api('galeri.hapus', { id: idFoto }).then(function () {
+        toast('Photo kegiatan dihapus.');
+        muatGaleriFoto();
+      }).catch(function (err) { toast(err.message, 'error'); });
+    };
 
     // ============================================================
     // MODUL 1 — DASHBOARD
