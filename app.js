@@ -481,6 +481,39 @@
       'Lainnya'
     ];
     let galeriUploadBuffer = [];
+    let galeriAlbumAktif = '';
+    let galeriPencarian = '';
+
+    function daftarKategoriUnikGaleri(fotoList) {
+      const set = {};
+      KATEGORI_GALERI.forEach(function (k) { set[k] = true; });
+      (fotoList || []).forEach(function (f) {
+        const k = String(f.kategori || '').trim();
+        if (k) set[k] = true;
+      });
+      return Object.keys(set);
+    }
+
+    function kelompokkanFotoPerKategori(fotoList) {
+      const map = {};
+      const urutan = [];
+      (fotoList || []).forEach(function (item) {
+        const kat = String(item.kategori || 'Kegiatan Warga').trim() || 'Kegiatan Warga';
+        if (!map[kat]) {
+          map[kat] = {
+            kategori: kat,
+            foto: [],
+            tanggalTerbaru: item.tanggal || ''
+          };
+          urutan.push(map[kat]);
+        }
+        map[kat].foto.push(item);
+        if (String(item.tanggal || '') > String(map[kat].tanggalTerbaru || '')) {
+          map[kat].tanggalTerbaru = item.tanggal;
+        }
+      });
+      return urutan;
+    }
 
     function kompresGambarKeDataUrl(file, maxSisi, kualitas) {
       return new Promise(function (resolve, reject) {
@@ -523,80 +556,185 @@
 
     function muatGaleriFoto(filter) {
       const f = filter || {};
-      document.getElementById('page-title').textContent = 'Photo Kegiatan';
-      document.getElementById('page-subtitle').textContent = 'Dokumentasi kegiatan warga RT 04 / RW 23 Rindang Garden';
+      if (f.album !== undefined) galeriAlbumAktif = f.album;
+      if (f.cari !== undefined) galeriPencarian = f.cari;
+
+      document.getElementById('page-title').textContent = galeriAlbumAktif
+        ? ('Album: ' + galeriAlbumAktif)
+        : 'Photo Kegiatan';
+      document.getElementById('page-subtitle').textContent = galeriAlbumAktif
+        ? 'Ketuk photo untuk melihat ukuran penuh & geser kiri/kanan'
+        : '1 bingkai untuk setiap kategori kegiatan warga RT 04 / RW 23';
       document.getElementById('topbar-actions').innerHTML =
         '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Kembali</button>';
 
-      api('galeri.daftar', f).then(function (d) {
+      api('galeri.daftar', { cari: galeriPencarian }).then(function (d) {
         STATE.cache.galeri = d;
-        let actions = '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Kembali</button>';
-        if (d.bolehKelola) {
-          actions += '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto()">+ Unggah Photo</button>';
-        } else if (adalahModePublik()) {
-          actions += '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaModalLogin()">Masuk Pengurus</button>';
-        }
-        document.getElementById('topbar-actions').innerHTML = actions;
-
-        const cariVal = f.cari || '';
-        const katVal = f.kategori || '';
-        const katOptions = '<option value="">Semua Kategori</option>' + KATEGORI_GALERI.map(function (k) {
-          return '<option value="' + esc(k) + '"' + (katVal === k ? ' selected' : '') + '>' + esc(k) + '</option>';
-        }).join('');
-
-        const toolbar = '<div class="toolbar" style="margin-bottom:14px;"><div class="toolbar-filters">' +
-          '<input type="text" id="galeri-cari" placeholder="Cari judul / keterangan kegiatan..." value="' + esc(cariVal) + '">' +
-          '<select id="galeri-kat" onchange="terapkanFilterGaleri()">' + katOptions + '</select>' +
-          '<button type="button" class="btn btn-secondary btn-sm" onclick="terapkanFilterGaleri()">Cari</button>' +
-          '</div>' +
-          (d.bolehKelola
-            ? '<button type="button" class="btn btn-primary btn-sm desktop-only" onclick="bukaModalUnggahFoto()">+ Unggah Photo Kegiatan</button>'
-            : '') +
-          '</div>';
-
-        const cardsHtml = d.foto.length
-          ? ('<div class="galeri-grid">' + d.foto.map(function (item) {
-            const aksiAdmin = d.bolehKelola
-              ? ('<div class="galeri-actions">' +
-                '<button type="button" class="btn btn-secondary btn-sm" style="flex:1;" onclick="bukaModalUnggahFoto(\'' + esc(item.id) + '\')">Ubah</button>' +
-                '<button type="button" class="btn btn-danger btn-sm" style="flex:1;" onclick="hapusFotoKegiatan(\'' + esc(item.id) + '\', \'' + esc(item.judul) + '\')">Hapus</button>' +
-                '</div>')
-              : '';
-            return '<div class="galeri-card">' +
-              '<div class="galeri-thumb-wrap" onclick="bukaZoomFotoGaleri(\'' + esc(item.id) + '\')">' +
-              '<img id="galeri-img-' + esc(item.id) + '" src="' + esc(item.fotoSrc) + '" alt="' + esc(item.judul) + '" class="galeri-thumb" loading="lazy" onerror="muatFallbackFotoDrive(this, \'' + esc(item.id) + '\')">' +
-              '<span class="galeri-kat-pill">' + esc(item.kategori) + '</span>' +
-              '</div>' +
-              '<div class="galeri-body">' +
-              '<div class="galeri-title">' + esc(item.judul) + '</div>' +
-              '<div class="galeri-meta">' + esc(item.tanggal || '-') + (item.dibuatOleh ? (' &bull; ' + esc(item.dibuatOleh)) : '') + '</div>' +
-              (item.keterangan ? ('<div class="galeri-desc">' + esc(item.keterangan) + '</div>') : '') +
-              aksiAdmin +
-              '</div>' +
-              '</div>';
-          }).join('') + '</div>')
-          : ('<div style="text-align:center;padding:32px 16px;color:var(--abu-muted);">' +
-            '<div style="font-size:15px;font-weight:600;color:var(--teks);margin-bottom:6px;">Belum ada photo kegiatan RT/RW</div>' +
-            '<div style="font-size:13px;max-width:420px;margin:0 auto 14px;">' +
-            (d.bolehKelola
-              ? 'Klik tombol <strong>+ Unggah Photo</strong> untuk memasukkan foto-foto dokumentasi kegiatan warga.'
-              : 'Foto dokumentasi kegiatan warga RT 04 / RW 23 akan tampil di sini. Pengurus/Admin dapat login untuk mengunggah foto.') +
-            '</div>' +
-            (d.bolehKelola
-              ? '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto()">+ Unggah Photo Pertama</button>'
-              : '') +
-            '</div>');
-
-        document.getElementById('main-content').innerHTML = '<div class="card">' + toolbar + cardsHtml + '</div>';
+        renderTampilanGaleri();
       }).catch(function (err) {
         toast(err.message, 'error');
       });
     }
 
+    function renderTampilanGaleri() {
+      const d = STATE.cache.galeri || { foto: [], bolehKelola: false };
+      document.getElementById('page-title').textContent = galeriAlbumAktif
+        ? ('Album: ' + galeriAlbumAktif)
+        : 'Photo Kegiatan';
+      document.getElementById('page-subtitle').textContent = galeriAlbumAktif
+        ? 'Ketuk photo untuk memperbesar & geser kiri-kanan antar photo'
+        : 'Pilih bingkai kategori untuk membuka kumpulan photo kegiatan';
+
+      let actions = galeriAlbumAktif
+        ? '<button type="button" class="btn btn-secondary btn-sm" onclick="tutupAlbumKategori()">&larr; Semua Kategori</button>'
+        : '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Kembali</button>';
+      if (d.bolehKelola) {
+        actions += '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto(\'\', \'' + esc(galeriAlbumAktif) + '\')">+ Unggah Photo</button>';
+      } else if (adalahModePublik()) {
+        actions += '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaModalLogin()">Masuk Pengurus</button>';
+      }
+      document.getElementById('topbar-actions').innerHTML = actions;
+
+      // Jika belum ada foto sama sekali
+      if (!d.foto.length) {
+        const kosongHtml =
+          '<div class="card">' +
+          (galeriPencarian
+            ? ('<div style="margin-bottom:12px;"><button type="button" class="btn btn-secondary btn-sm" onclick="resetCariGaleri()">Reset Pencarian</button></div>')
+            : '') +
+          '<div style="text-align:center;padding:32px 16px;color:var(--abu-muted);">' +
+          '<div style="font-size:15px;font-weight:600;color:var(--teks);margin-bottom:6px;">Belum ada photo kegiatan RT/RW</div>' +
+          '<div style="font-size:13px;max-width:420px;margin:0 auto 14px;">' +
+          (d.bolehKelola
+            ? 'Klik tombol <strong>+ Unggah Photo</strong> untuk membuat bingkai kategori kegiatan dan mengunggah banyak photo sekaligus.'
+            : 'Bingkai album dokumentasi kegiatan warga RT 04 / RW 23 akan tampil di sini.') +
+          '</div>' +
+          (d.bolehKelola
+            ? '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto()">+ Unggah Photo Pertama</button>'
+            : '') +
+          '</div></div>';
+        document.getElementById('main-content').innerHTML = kosongHtml;
+        return;
+      }
+
+      // MODE 2: Di dalam 1 Bingkai Kategori (menampilkan foto-foto dalam kategori tersebut)
+      if (galeriAlbumAktif) {
+        const fotoKategori = d.foto.filter(function (x) {
+          return String(x.kategori || 'Kegiatan Warga').trim() === galeriAlbumAktif;
+        });
+        if (!fotoKategori.length) {
+          galeriAlbumAktif = '';
+          renderTampilanGaleri();
+          return;
+        }
+
+        const headerAlbum =
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--abu-garis);">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-secondary btn-sm" onclick="tutupAlbumKategori()">&larr; Semua Kategori</button>' +
+          '<div><strong style="font-size:15px;color:#14532d;">' + esc(galeriAlbumAktif) + '</strong> ' +
+          '<span class="badge badge-green">' + fotoKategori.length + ' Photo</span></div>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomFotoGaleri(\'' + esc(fotoKategori[0].id) + '\')">Lihat Slide (' + fotoKategori.length + ')</button>' +
+          (d.bolehKelola
+            ? '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalUnggahFoto(\'\', \'' + esc(galeriAlbumAktif) + '\')">+ Tambah Photo</button>'
+            : '') +
+          '</div>' +
+          '</div>';
+
+        const gridIsi = '<div class="galeri-grid">' + fotoKategori.map(function (item) {
+          const aksiAdmin = d.bolehKelola
+            ? ('<div class="galeri-actions">' +
+              '<button type="button" class="btn btn-secondary btn-sm" style="flex:1;" onclick="bukaModalUnggahFoto(\'' + esc(item.id) + '\')">Ubah</button>' +
+              '<button type="button" class="btn btn-danger btn-sm" style="flex:1;" onclick="hapusFotoKegiatan(\'' + esc(item.id) + '\', \'' + esc(item.judul) + '\')">Hapus</button>' +
+              '</div>')
+            : '';
+          return '<div class="galeri-card">' +
+            '<div class="galeri-thumb-wrap" onclick="bukaZoomFotoGaleri(\'' + esc(item.id) + '\')">' +
+            '<img id="galeri-img-' + esc(item.id) + '" src="' + esc(item.fotoSrc) + '" alt="' + esc(item.judul) + '" class="galeri-thumb" loading="lazy" onerror="muatFallbackFotoDrive(this, \'' + esc(item.id) + '\')">' +
+            '</div>' +
+            '<div class="galeri-body">' +
+            '<div class="galeri-title">' + esc(item.judul) + '</div>' +
+            '<div class="galeri-meta">' + esc(item.tanggal || '-') + (item.dibuatOleh ? (' &bull; ' + esc(item.dibuatOleh)) : '') + '</div>' +
+            (item.keterangan ? ('<div class="galeri-desc">' + esc(item.keterangan) + '</div>') : '') +
+            aksiAdmin +
+            '</div>' +
+            '</div>';
+        }).join('') + '</div>';
+
+        document.getElementById('main-content').innerHTML = '<div class="card">' + headerAlbum + gridIsi + '</div>';
+        return;
+      }
+
+      // MODE 1 (DEFAULT): 1 Bingkai untuk 1 Kategori
+      const daftarAlbum = kelompokkanFotoPerKategori(d.foto);
+      const toolbar =
+        '<div class="toolbar" style="margin-bottom:14px;"><div class="toolbar-filters" style="display:flex;gap:8px;width:100%;max-width:420px;">' +
+        '<input type="text" id="galeri-cari" placeholder="Cari kategori / judul kegiatan..." value="' + esc(galeriPencarian) + '" style="flex:1;">' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="terapkanFilterGaleri()">Cari</button>' +
+        (galeriPencarian ? '<button type="button" class="btn btn-secondary btn-sm" onclick="resetCariGaleri()">Reset</button>' : '') +
+        '</div>' +
+        (d.bolehKelola
+          ? '<button type="button" class="btn btn-primary btn-sm desktop-only" onclick="bukaModalUnggahFoto()">+ Unggah Photo Kegiatan</button>'
+          : '') +
+        '</div>';
+
+      const bingkaiHtml = '<div class="album-grid">' + daftarAlbum.map(function (alb, idxAlb) {
+        const sampul = alb.foto[0];
+        const sisa = alb.foto.slice(1, 4);
+        const lebih = alb.foto.length - 4;
+        const miniHtml = alb.foto.length > 1
+          ? ('<div class="album-mini-strip">' + [0, 1, 2].map(function (slot) {
+            const fMini = sisa[slot];
+            if (!fMini) return '<div class="album-mini-cell"></div>';
+            const badgeLebih = (slot === 2 && lebih > 0)
+              ? ('<div class="album-mini-more">+' + lebih + '</div>')
+              : '';
+            return '<div class="album-mini-cell">' +
+              '<img id="galeri-img-' + esc(fMini.id) + '" src="' + esc(fMini.fotoSrc) + '" alt="' + esc(fMini.judul) + '" loading="lazy" onerror="muatFallbackFotoDrive(this, \'' + esc(fMini.id) + '\')">' +
+              badgeLebih + '</div>';
+          }).join('') + '</div>')
+          : '';
+
+        return '<div class="album-frame" data-kat-idx="' + idxAlb + '" onclick="bukaAlbumKategoriByIdx(' + idxAlb + ')">' +
+          '<div class="album-cover-wrap">' +
+          '<img id="galeri-img-' + esc(sampul.id) + '" src="' + esc(sampul.fotoSrc) + '" alt="' + esc(alb.kategori) + '" class="album-cover-img" loading="lazy" onerror="muatFallbackFotoDrive(this, \'' + esc(sampul.id) + '\')">' +
+          '<span class="album-count-badge">' + alb.foto.length + ' Photo</span>' +
+          '</div>' +
+          miniHtml +
+          '<div class="album-info">' +
+          '<div class="album-cat-name">' + esc(alb.kategori) + '</div>' +
+          '<div class="album-sub">' + esc(sampul.judul) + (alb.tanggalTerbaru ? (' &bull; ' + esc(alb.tanggalTerbaru)) : '') + '</div>' +
+          '</div>' +
+          '</div>';
+      }).join('') + '</div>';
+
+      STATE.cache.daftarAlbumGaleri = daftarAlbum;
+      document.getElementById('main-content').innerHTML = '<div class="card">' + toolbar + bingkaiHtml + '</div>';
+    }
+
+    window.bukaAlbumKategoriByIdx = function (idx) {
+      const daftar = (STATE.cache && STATE.cache.daftarAlbumGaleri) || [];
+      if (!daftar[idx]) return;
+      galeriAlbumAktif = daftar[idx].kategori;
+      try { window.history.pushState({ menu: 'photo', album: galeriAlbumAktif }, ''); } catch (e) { }
+      renderTampilanGaleri();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.tutupAlbumKategori = function () {
+      galeriAlbumAktif = '';
+      renderTampilanGaleri();
+    };
+
     window.terapkanFilterGaleri = function () {
       const cari = document.getElementById('galeri-cari') ? document.getElementById('galeri-cari').value : '';
-      const kategori = document.getElementById('galeri-kat') ? document.getElementById('galeri-kat').value : '';
-      muatGaleriFoto({ cari: cari, kategori: kategori });
+      muatGaleriFoto({ cari: cari, album: '' });
+    };
+
+    window.resetCariGaleri = function () {
+      muatGaleriFoto({ cari: '', album: '' });
     };
 
     window.muatFallbackFotoDrive = function (imgEl, idFoto) {
@@ -616,34 +754,49 @@
       const list = (STATE.cache.galeri && STATE.cache.galeri.foto) || [];
       const item = list.find(function (x) { return String(x.id) === String(idFoto); });
       if (!item) return;
-      const imgDom = document.getElementById('galeri-img-' + idFoto);
-      const srcAktif = (imgDom && imgDom.src) ? imgDom.src : item.fotoSrc;
-      bukaZoomGambar(srcAktif, item.judul + (item.tanggal ? (' (' + item.tanggal + ')') : ''));
+      const katItem = String(item.kategori || 'Kegiatan Warga').trim();
+      const satuKategori = list.filter(function (x) {
+        return String(x.kategori || 'Kegiatan Warga').trim() === katItem;
+      }).map(function (x) {
+        const dom = document.getElementById('galeri-img-' + x.id);
+        return {
+          id: x.id,
+          src: (dom && dom.src) ? dom.src : x.fotoSrc,
+          judul: x.judul || katItem,
+          subjudul: katItem + (x.tanggal ? (' • ' + x.tanggal) : '') + (x.keterangan ? (' — ' + x.keterangan) : '')
+        };
+      });
+      const idxAwal = Math.max(0, satuKategori.findIndex(function (s) { return String(s.id) === String(idFoto); }));
+      bukaZoomGambar(satuKategori[idxAwal].src, satuKategori[idxAwal].judul, satuKategori, idxAwal);
     };
 
-    window.bukaModalUnggahFoto = function (idEdit) {
+    window.bukaModalUnggahFoto = function (idEdit, defaultKategori) {
       const list = (STATE.cache.galeri && STATE.cache.galeri.foto) || [];
       const existing = idEdit ? list.find(function (x) { return String(x.id) === String(idEdit); }) : null;
       galeriUploadBuffer = [];
       const hariIni = new Date().toISOString().substring(0, 10);
+      const semuaKat = daftarKategoriUnikGaleri(list);
+      const katTerpilih = existing ? existing.kategori : (defaultKategori || semuaKat[0]);
 
-      const katOpts = KATEGORI_GALERI.map(function (k) {
-        const sel = (existing && existing.kategori === k) ? ' selected' : '';
+      const katOpts = semuaKat.map(function (k) {
+        const sel = (katTerpilih === k) ? ' selected' : '';
         return '<option value="' + esc(k) + '"' + sel + '>' + esc(k) + '</option>';
-      }).join('');
+      }).join('') + '<option value="__BARU__">+ Buat Kategori / Bingkai Acara Baru...</option>';
 
       const html =
         '<form onsubmit="submitGaleriFoto(event)">' +
         '<input type="hidden" id="galeri-id" value="' + esc(existing ? existing.id : '') + '">' +
         (!existing
-          ? '<div class="notice notice-green" style="font-size:12.5px;">Anda dapat memilih <strong>1 atau beberapa photo sekaligus</strong> dari HP/Laptop. Foto otomatis dikompres agar cepat terunggah dan tersimpan di Google Drive RT04.</div>'
+          ? '<div class="notice notice-green" style="font-size:12.5px;">Photo dengan <strong>Kategori yang sama</strong> otomatis berkumpul dalam <strong>1 bingkai kategori</strong>. Anda bisa memilih banyak photo sekaligus.</div>'
           : '') +
-        '<div class="form-group"><label>Judul Kegiatan *</label>' +
-        '<input type="text" id="galeri-judul" required placeholder="Misal: Malam Kebersamaan Warga RT 04" value="' + esc(existing ? existing.judul : '') + '"></div>' +
         '<div class="form-row">' +
-        '<div class="form-group"><label>Kategori</label><select id="galeri-form-kat">' + katOpts + '</select></div>' +
+        '<div class="form-group"><label>Bingkai Kategori Acara *</label><select id="galeri-form-kat" onchange="cekInputKategoriBaruGaleri(this)">' + katOpts + '</select></div>' +
         '<div class="form-group"><label>Tanggal Kegiatan *</label><input type="date" id="galeri-tanggal" required value="' + esc(existing ? existing.tanggal : hariIni) + '"></div>' +
         '</div>' +
+        '<div class="form-group hidden" id="wrap-galeri-kat-baru"><label>Nama Kategori / Acara Baru *</label>' +
+        '<input type="text" id="galeri-kat-baru" placeholder="Misal: Acara 17 Agustus 2027"></div>' +
+        '<div class="form-group"><label>Judul Kegiatan *</label>' +
+        '<input type="text" id="galeri-judul" required placeholder="Misal: Lomba &amp; Malam Kebersamaan RT 04" value="' + esc(existing ? existing.judul : '') + '"></div>' +
         '<div class="form-group">' +
         '<label>' + (existing ? 'Ganti Photo (Opsional)' : 'Pilih Photo dari HP / Laptop * (Bisa pilih banyak sekaligus)') + '</label>' +
         '<input type="file" id="galeri-file-input" accept="image/*" ' + (existing ? '' : 'multiple ') + 'onchange="siapkanPreviewUnggahGaleri(this)">' +
@@ -658,6 +811,20 @@
         '</form>';
 
       bukaModal(existing ? 'Ubah Data Photo Kegiatan' : 'Unggah Photo Kegiatan RT/RW', html);
+    };
+
+    window.cekInputKategoriBaruGaleri = function (selEl) {
+      const wrap = document.getElementById('wrap-galeri-kat-baru');
+      const inp = document.getElementById('galeri-kat-baru');
+      if (!wrap || !inp) return;
+      if (selEl.value === '__BARU__') {
+        wrap.classList.remove('hidden');
+        inp.required = true;
+        inp.focus();
+      } else {
+        wrap.classList.add('hidden');
+        inp.required = false;
+      }
     };
 
     window.siapkanPreviewUnggahGaleri = function (inputEl) {
@@ -696,7 +863,13 @@
       e.preventDefault();
       const id = document.getElementById('galeri-id').value;
       const judul = document.getElementById('galeri-judul').value;
-      const kategori = document.getElementById('galeri-form-kat').value;
+      const selKat = document.getElementById('galeri-form-kat').value;
+      const katBaruEl = document.getElementById('galeri-kat-baru');
+      const kategori = selKat === '__BARU__' ? String(katBaruEl ? katBaruEl.value : '').trim() : selKat;
+      if (!kategori) {
+        toast('Nama kategori acara wajib diisi.', 'error');
+        return;
+      }
       const tanggal = document.getElementById('galeri-tanggal').value;
       const keterangan = document.getElementById('galeri-ket').value;
       const fotoUrl = document.getElementById('galeri-url-manual').value.trim();
@@ -2207,42 +2380,117 @@
     let zoomScale = 1;
     let zoomPanX = 0;
     let zoomPanY = 0;
+    let zoomSlides = [];
+    let zoomSlideIdx = 0;
+    let zoomHistoryPushed = false;
+
     function terapkanTransformZoom() {
       const img = document.getElementById('zoom-img-el');
-      const pct = document.getElementById('zoom-pct');
+      const overlay = document.getElementById('img-zoom-overlay');
       if (zoomScale <= 1) {
         zoomPanX = 0;
-        zoomPanY = 0;
       }
       if (img) {
         img.style.transform = 'translate3d(' + zoomPanX + 'px, ' + zoomPanY + 'px, 0) scale(' + zoomScale + ')';
         img.style.cursor = zoomScale > 1 ? 'grab' : 'zoom-in';
       }
-      if (pct) pct.textContent = Math.round(zoomScale * 100) + '%';
+      if (overlay && zoomScale <= 1) {
+        const alpha = Math.max(0.45, 0.94 - Math.min(0.45, Math.abs(zoomPanY) / 360));
+        overlay.style.background = 'rgba(10, 15, 28, ' + alpha.toFixed(2) + ')';
+      }
     }
-    window.bukaZoomGambar = function (src, judul) {
-      if (!src) return;
+
+    function perbaruiKontenSlideZoom() {
+      if (!zoomSlides.length) return;
+      const cur = zoomSlides[zoomSlideIdx];
+      const img = document.getElementById('zoom-img-el');
+      const titleMain = document.getElementById('zoom-title-main');
+      const titleSub = document.getElementById('zoom-title-sub');
       zoomScale = 1;
       zoomPanX = 0;
       zoomPanY = 0;
+      if (img) {
+        img.src = cur.src;
+        img.alt = cur.judul || 'Photo';
+        if (cur.id) {
+          img.onerror = function () { muatFallbackFotoDrive(img, cur.id); };
+        }
+      }
+      if (titleMain) {
+        titleMain.textContent = (zoomSlides.length > 1 ? ('[' + (zoomSlideIdx + 1) + '/' + zoomSlides.length + '] ') : '') + (cur.judul || 'Photo');
+      }
+      if (titleSub) {
+        titleSub.textContent = cur.subjudul || '';
+      }
+      document.querySelectorAll('.zoom-thumb-item').forEach(function (btn, i) {
+        btn.classList.toggle('active', i === zoomSlideIdx);
+      });
+      terapkanTransformZoom();
+    }
+
+    window.gantiSlideZoom = function (arah) {
+      if (zoomSlides.length <= 1) return;
+      zoomSlideIdx = (zoomSlideIdx + arah + zoomSlides.length) % zoomSlides.length;
+      perbaruiKontenSlideZoom();
+    };
+
+    window.pilihSlideZoom = function (idx) {
+      if (idx < 0 || idx >= zoomSlides.length) return;
+      zoomSlideIdx = idx;
+      perbaruiKontenSlideZoom();
+    };
+
+    window.bukaZoomGambar = function (src, judul, daftarSlide, indexAwal) {
+      if (!src && (!daftarSlide || !daftarSlide.length)) return;
+      zoomSlides = (Array.isArray(daftarSlide) && daftarSlide.length)
+        ? daftarSlide
+        : [{ src: src, judul: judul || 'Gambar', subjudul: '' }];
+      zoomSlideIdx = typeof indexAwal === 'number' ? Math.max(0, Math.min(zoomSlides.length - 1, indexAwal)) : 0;
+      zoomScale = 1;
+      zoomPanX = 0;
+      zoomPanY = 0;
+
       let overlay = document.getElementById('img-zoom-overlay');
       if (overlay) overlay.remove();
+
+      if (!zoomHistoryPushed) {
+        try {
+          window.history.pushState({ menu: STATE.menuAktif, zoomOpen: true }, '');
+          zoomHistoryPushed = true;
+        } catch (e) { }
+      }
+
+      const multi = zoomSlides.length > 1;
+      const thumbsHtml = multi
+        ? ('<div class="zoom-thumbs">' + zoomSlides.map(function (s, i) {
+          return '<button type="button" class="zoom-thumb-item' + (i === zoomSlideIdx ? ' active' : '') + '" onclick="pilihSlideZoom(' + i + ')">' +
+            '<img src="' + esc(s.src) + '" alt="Thumb"></button>';
+        }).join('') + '</div>')
+        : '';
+
       overlay = document.createElement('div');
       overlay.id = 'img-zoom-overlay';
       overlay.className = 'zoom-overlay';
       overlay.innerHTML =
         '<div class="zoom-toolbar">' +
-        '<div style="font-weight:600;font-size:14px;">' + esc(judul || 'Gambar') + '</div>' +
+        '<div class="zoom-title-wrap">' +
+        '<div class="zoom-title-main" id="zoom-title-main"></div>' +
+        '<div class="zoom-title-sub" id="zoom-title-sub"></div>' +
+        '</div>' +
         '<div class="zoom-controls">' +
-        '<button type="button" class="btn btn-secondary btn-sm" onclick="ubahZoomGambar(-0.5)">-</button>' +
-        '<span id="zoom-pct" style="min-width:44px;text-align:center;font-size:12.5px;">100%</span>' +
-        '<button type="button" class="btn btn-secondary btn-sm" onclick="ubahZoomGambar(0.5)">+</button>' +
-        '<button type="button" class="btn btn-secondary btn-sm" onclick="resetZoomGambar()">Reset</button>' +
-        '<button type="button" class="btn btn-danger btn-sm" onclick="tutupZoomGambar()">Tutup</button>' +
+        '<button type="button" class="zoom-icon-btn" title="Perkecil" onclick="ubahZoomGambar(-0.6)">&minus;</button>' +
+        '<button type="button" class="zoom-icon-btn" title="Perbesar" onclick="ubahZoomGambar(0.6)">+</button>' +
+        '<button type="button" class="zoom-close-circle" title="Tutup" onclick="tutupZoomGambar()">&times;</button>' +
         '</div>' +
         '</div>' +
         '<div class="zoom-stage" id="zoom-stage-el">' +
-        '<img id="zoom-img-el" src="' + esc(src) + '" alt="' + esc(judul || 'Gambar') + '" draggable="false">' +
+        (multi ? '<button type="button" class="zoom-nav-arrow zoom-nav-prev" onclick="event.stopPropagation();gantiSlideZoom(-1)">&#8249;</button>' : '') +
+        '<img id="zoom-img-el" src="" alt="Photo" draggable="false">' +
+        (multi ? '<button type="button" class="zoom-nav-arrow zoom-nav-next" onclick="event.stopPropagation();gantiSlideZoom(1)">&#8250;</button>' : '') +
+        '</div>' +
+        '<div class="zoom-bottom-bar" onclick="if(event.target===this)tutupZoomGambar()">' +
+        thumbsHtml +
+        '<div class="zoom-hint">' + (multi ? 'Geser kiri/kanan pindah photo &bull; ' : '') + 'Tarik ke bawah atau ketuk area gelap untuk menutup</div>' +
         '</div>';
       document.body.appendChild(overlay);
 
@@ -2250,10 +2498,11 @@
       let pinchStartDist = 0;
       let pinchStartScale = 1;
       let isPanning = false;
-      let panStartX = 0;
-      let panStartY = 0;
+      let touchStartX = 0;
+      let touchStartY = 0;
       let panOriginX = 0;
       let panOriginY = 0;
+      let movedDuringTouch = false;
       let lastTapTime = 0;
 
       function jarakSentuh(t1, t2) {
@@ -2262,15 +2511,29 @@
         return Math.sqrt(dx * dx + dy * dy);
       }
 
+      // Klik pada area kosong di sekitar gambar langsung menutup viewer
+      stage.addEventListener('click', function (e) {
+        if (e.target === stage && !movedDuringTouch) {
+          tutupZoomGambar();
+        }
+      });
+
       stage.addEventListener('touchstart', function (e) {
+        movedDuringTouch = false;
         if (e.touches.length === 2) {
           e.preventDefault();
           isPanning = false;
           pinchStartDist = jarakSentuh(e.touches[0], e.touches[1]);
           pinchStartScale = zoomScale;
         } else if (e.touches.length === 1) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+          panOriginX = zoomPanX;
+          panOriginY = zoomPanY;
+          isPanning = true;
+
           const now = Date.now();
-          if (now - lastTapTime < 280) {
+          if (now - lastTapTime < 260 && e.target && e.target.id === 'zoom-img-el') {
             e.preventDefault();
             if (zoomScale > 1.2) {
               zoomScale = 1;
@@ -2281,36 +2544,62 @@
             }
             terapkanTransformZoom();
             lastTapTime = 0;
+            isPanning = false;
             return;
           }
           lastTapTime = now;
-          if (zoomScale > 1) {
-            isPanning = true;
-            panStartX = e.touches[0].clientX;
-            panStartY = e.touches[0].clientY;
-            panOriginX = zoomPanX;
-            panOriginY = zoomPanY;
-          }
         }
       }, { passive: false });
 
       stage.addEventListener('touchmove', function (e) {
         if (e.touches.length === 2 && pinchStartDist > 0) {
           e.preventDefault();
+          movedDuringTouch = true;
           const dist = jarakSentuh(e.touches[0], e.touches[1]);
           zoomScale = Math.min(5, Math.max(1, pinchStartScale * (dist / pinchStartDist)));
           terapkanTransformZoom();
-        } else if (e.touches.length === 1 && isPanning && zoomScale > 1) {
-          e.preventDefault();
-          zoomPanX = panOriginX + (e.touches[0].clientX - panStartX);
-          zoomPanY = panOriginY + (e.touches[0].clientY - panStartY);
-          terapkanTransformZoom();
+        } else if (e.touches.length === 1 && isPanning) {
+          const dx = e.touches[0].clientX - touchStartX;
+          const dy = e.touches[0].clientY - touchStartY;
+          if (Math.abs(dx) > 8 || Math.abs(dy) > 8) movedDuringTouch = true;
+
+          if (zoomScale > 1) {
+            e.preventDefault();
+            zoomPanX = panOriginX + dx;
+            zoomPanY = panOriginY + dy;
+            terapkanTransformZoom();
+          } else if (Math.abs(dy) > Math.abs(dx) && dy > 0) {
+            // Tarik ke bawah untuk menutup photo dengan mulus
+            e.preventDefault();
+            zoomPanY = dy;
+            terapkanTransformZoom();
+          }
         }
       }, { passive: false });
 
       stage.addEventListener('touchend', function (e) {
         if (e.touches.length < 2) pinchStartDist = 0;
-        if (e.touches.length === 0) isPanning = false;
+        if (e.touches.length === 0 && isPanning) {
+          isPanning = false;
+          if (zoomScale <= 1 && e.changedTouches && e.changedTouches[0]) {
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+            // Swipe bawah -> tutup photo
+            if (dy > 75 && Math.abs(dy) > Math.abs(dx)) {
+              tutupZoomGambar();
+              return;
+            }
+            // Swipe kiri/kanan -> ganti photo dalam kategori yang sama
+            if (zoomSlides.length > 1 && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) {
+              zoomPanY = 0;
+              gantiSlideZoom(dx < 0 ? 1 : -1);
+              return;
+            }
+            // Kembalikan ke posisi tengah jika tidak jadi tutup
+            zoomPanY = 0;
+            terapkanTransformZoom();
+          }
+        }
       });
 
       // Dukungan scroll wheel & drag mouse di laptop
@@ -2318,29 +2607,31 @@
         e.preventDefault();
         const step = e.deltaY < 0 ? 0.35 : -0.35;
         zoomScale = Math.min(5, Math.max(1, zoomScale + step));
+        if (zoomScale <= 1) zoomPanY = 0;
         terapkanTransformZoom();
       }, { passive: false });
 
       stage.addEventListener('mousedown', function (e) {
         if (zoomScale <= 1) return;
         isPanning = true;
-        panStartX = e.clientX;
-        panStartY = e.clientY;
+        touchStartX = e.clientX;
+        touchStartY = e.clientY;
         panOriginX = zoomPanX;
         panOriginY = zoomPanY;
       });
       window.addEventListener('mousemove', function (e) {
-        if (!isPanning || !document.getElementById('img-zoom-overlay')) return;
-        zoomPanX = panOriginX + (e.clientX - panStartX);
-        zoomPanY = panOriginY + (e.clientY - panStartY);
+        if (!isPanning || !document.getElementById('img-zoom-overlay') || zoomScale <= 1) return;
+        zoomPanX = panOriginX + (e.clientX - touchStartX);
+        zoomPanY = panOriginY + (e.clientY - touchStartY);
         terapkanTransformZoom();
       });
       window.addEventListener('mouseup', function () { isPanning = false; });
 
-      terapkanTransformZoom();
+      perbaruiKontenSlideZoom();
     };
     window.ubahZoomGambar = function (delta) {
       zoomScale = Math.min(5, Math.max(1, zoomScale + delta));
+      if (zoomScale <= 1) zoomPanY = 0;
       terapkanTransformZoom();
     };
     window.resetZoomGambar = function () {
@@ -2349,10 +2640,28 @@
       zoomPanY = 0;
       terapkanTransformZoom();
     };
-    window.tutupZoomGambar = function () {
+    window.tutupZoomGambar = function (dariPopState) {
       const overlay = document.getElementById('img-zoom-overlay');
       if (overlay) overlay.remove();
+      if (zoomHistoryPushed && !dariPopState) {
+        zoomHistoryPushed = false;
+        try { window.history.back(); } catch (e) { }
+      } else {
+        zoomHistoryPushed = false;
+      }
     };
+
+    // Keyboard Esc & panah kiri/kanan saat melihat photo di laptop
+    window.addEventListener('keydown', function (ev) {
+      if (!document.getElementById('img-zoom-overlay')) return;
+      if (ev.key === 'Escape') {
+        tutupZoomGambar();
+      } else if (ev.key === 'ArrowRight') {
+        gantiSlideZoom(1);
+      } else if (ev.key === 'ArrowLeft') {
+        gantiSlideZoom(-1);
+      }
+    });
 
     window.bukaZoomBuktiAktif = function (judul) {
       bukaZoomGambar(STATE.cache.buktiZoomSrc, judul);
@@ -3977,8 +4286,17 @@
       }).catch(function (err) { out.innerHTML = '<span style="color:#b91c1c">' + esc(err.message) + '</span>'; });
     };
 
-    // Dukungan tombol Back HP / browser agar kembali ke Beranda
+    // Dukungan tombol Back HP / browser: tutup photo zoom dulu -> tutup album kategori -> kembali ke Beranda
     window.addEventListener('popstate', function (ev) {
+      if (document.getElementById('img-zoom-overlay')) {
+        tutupZoomGambar(true);
+        return;
+      }
+      if (STATE.menuAktif === 'photo' && galeriAlbumAktif && !(ev && ev.state && ev.state.album)) {
+        galeriAlbumAktif = '';
+        renderTampilanGaleri();
+        return;
+      }
       const target = (ev && ev.state && ev.state.menu) ? ev.state.menu : 'beranda';
       if (STATE.menuAktif !== target) {
         bukaHalaman(target, true);
