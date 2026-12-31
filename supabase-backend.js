@@ -621,17 +621,6 @@
       }
       if (prep.gasToken) {
         sessionStorage.setItem('rt04_gas_bridge_token', prep.gasToken);
-      } else if (window.GAS_API_URL) {
-        // Simpan pula token jembatan GAS jika tersedia agar migrasi 1-klik langsung bisa jalan
-        fetch(window.GAS_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ token: '', action: 'auth.login', payload: { identifier: identifier, password: password } })
-        }).then(function (r) { return r.json(); }).then(function (j) {
-          if (j && j.ok && j.data && j.data.token) {
-            sessionStorage.setItem('rt04_gas_bridge_token', j.data.token);
-          }
-        }).catch(function () {});
       }
 
       const { data, error } = await sb.auth.signInWithPassword({
@@ -1636,7 +1625,7 @@
         const fid = ekstrakIdDrive(b.bukti_url);
         if (fid && window.GAS_API_URL) {
           try {
-            const resImg = await panggilGasBridge('drive.ambilGambar', { fileId: fid });
+            const resImg = await panggilGasBridge('drive.ambilGambar', { fileId: fid, supabaseAccessToken: sesi.accessToken });
             buktiSrc = (resImg && resImg.dataUrl) || bentukCdnDrive(b.bukti_url, fid);
           } catch (_e) {
             buktiSrc = bentukCdnDrive(b.bukti_url, fid);
