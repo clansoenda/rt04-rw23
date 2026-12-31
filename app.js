@@ -1055,7 +1055,7 @@
             '<span>' + esc(kodeTampil) + '</span> &bull; <span>' + esc(namaLabel) + '</span>' +
             '</button>';
         }).join('');
-      }).catch(function () {});
+      }).catch(function () { });
     };
 
     window.pilihSaranRumahDenah = function (idKk, blok, no, kodeTampil) {
@@ -1177,16 +1177,12 @@
         hotspotHtml +
         '</div>' +
         '</div>' +
-        '<div style="margin-top:10px;display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--abu-muted);">' +
-        '<span>Cubit 2 jari pada peta (atau tombol + / &minus;) lalu ketuk nomor rumah.</span>' +
-        '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')">Layar Penuh</button>' +
-        '</div>' +
         '</div>';
 
       pasangZoomInteraktifDenah();
 
       // Muat data warga di latar belakang agar klik pertama langsung instan
-      pastikanDataWargaDenah().catch(function () {});
+      pastikanDataWargaDenah().catch(function () { });
     }
 
     // ============================================================
@@ -2134,6 +2130,7 @@
         const kosong = kk.statusAktif === 'Rumah Kosong';
         const labelRumah = (kk.blok ? ('Blok ' + kk.blok + ' • ') : '') + 'No. ' + (kk.noRumah || '-');
         const namaKkTampil = kosong ? 'Rumah Kosong' : (kk.kepalaKeluarga || '-');
+        const anggota = kosong
         const anggotaRaw = kosong
           ? []
           : (d.modePublik
