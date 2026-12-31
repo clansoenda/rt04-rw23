@@ -765,8 +765,69 @@
   .cctv-mode button[aria-pressed="true"] { background: var(--putih); color: #14532d; }
   .cctv-posisi { margin-left: 10px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--teks); }
   .cctv-screen video.cctv-lebar { object-fit: fill !important; }
-  .cctv-screen video.cctv-lebar:fullscreen {
-    padding: max(0px, calc((100vh - 56.25vw) / 2)) max(0px, calc((100vw - 177.78vh) / 2));
+  .cctv-panggung { position: absolute; inset: 0; overflow: hidden; }
+  .cctv-gambar { width: 100%; height: 100%; }
+  .cctv-tutup, .cctv-zoom { display: none; }
+  body.cctv-terkunci { overflow: hidden; }
+
+  /* Layar penuh: --l dan --t adalah lebar dan tinggi panggung */
+  .cctv-screen.cctv-penuh {
+    --l: 100vw;
+    --t: 100vh;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    width: auto;
+    height: auto;
+    aspect-ratio: auto;
+    border-radius: 0;
+    background: #000;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  @supports (height: 100dvh) { .cctv-screen.cctv-penuh { --t: 100dvh; } }
+  .cctv-penuh .cctv-panggung {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: var(--l);
+    height: var(--t);
+    transform: translate(-50%, -50%);
+    touch-action: none;
+    cursor: grab;
+  }
+  .cctv-penuh .cctv-gambar {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(var(--l), calc(var(--t) * 16 / 9));
+    height: min(var(--t), calc(var(--l) * 9 / 16));
+  }
+  .cctv-penuh video { pointer-events: none; }
+  .cctv-tutup, .cctv-zoom { position: absolute; z-index: 4; }
+  .cctv-penuh .cctv-tutup { display: block; top: 16px; right: 16px; }
+  .cctv-penuh .cctv-zoom { display: grid; gap: 8px; bottom: 16px; right: 16px; }
+  .cctv-tutup, .cctv-zoom button {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font: inherit;
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  /* Aplikasi terkunci tegak, jadi di HP gambarnya yang dibuat melintang */
+  @media (orientation: portrait) and (max-width: 700px) {
+    .cctv-screen.cctv-penuh { --l: 100vh; --t: 100vw; }
+    @supports (height: 100dvh) { .cctv-screen.cctv-penuh { --l: 100dvh; --t: 100vw; } }
+    .cctv-penuh .cctv-panggung { transform: translate(-50%, -50%) rotate(90deg); }
+    .cctv-penuh .cctv-tutup, .cctv-penuh .cctv-zoom { right: max(16px, env(safe-area-inset-bottom)); }
   }
   .cctv-rekaman { display: grid; gap: 12px; margin-bottom: 16px; }
   .cctv-geser { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }

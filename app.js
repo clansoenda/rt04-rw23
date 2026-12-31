@@ -1255,6 +1255,7 @@
     }
 
     function bersihkanPlayerCctv() {
+      tutupLayarPenuhCctv();
       if (cctvJamTimer) {
         clearInterval(cctvJamTimer);
         cctvJamTimer = null;
@@ -1617,26 +1618,135 @@
       renderMonitorCctv();
     };
 
-    window.layarPenuhMonitorCctv = function () {
-      const box = document.getElementById('cctv-monitor-grid');
-      const vid = box && box.querySelector ? box.querySelector('video') : null;
-      // Di iPhone Safari, fullscreen wajib memanggil video.webkitEnterFullscreen() langsung pada elemen <video>
-      if (vid && typeof vid.webkitEnterFullscreen === 'function' && (!box.requestFullscreen)) {
-        try { vid.webkitEnterFullscreen(); return; } catch (e) { }
-      }
-      const target = vid || box;
-      if (!target) return;
-      const req = target.requestFullscreen || target.webkitRequestFullscreen || target.webkitEnterFullscreen || target.msRequestFullscreen;
-      if (req) {
-        try { req.call(target); } catch (e) {
-          if (vid && typeof vid.webkitEnterFullscreen === 'function') {
-            try { vid.webkitEnterFullscreen(); } catch (e2) { }
-          }
+    // Layar penuh + zoom. Tidak memakai pemutar bawaan <video>, supaya cubit/geser juga jalan di iPhone.
+    var ZOOM_CCTV_MAKS = 5;
+    var zoomCctv = { z: 1, x: 0, y: 0 };
+
+    function layarCctv() { return document.querySelector('#cctv-monitor-grid .cctv-screen'); }
+
+    function terapkanZoomCctv() {
+      const panggung = document.querySelector('.cctv-penuh .cctv-panggung');
+      const gambar = panggung && panggung.querySelector('.cctv-gambar');
+      if (!gambar) return;
+      // Gambar tidak boleh tergeser keluar layar
+      const batasX = Math.max(0, (gambar.offsetWidth * zoomCctv.z - panggung.offsetWidth) / 2);
+      const batasY = Math.max(0, (gambar.offsetHeight * zoomCctv.z - panggung.offsetHeight) / 2);
+      zoomCctv.x = Math.max(-batasX, Math.min(batasX, zoomCctv.x));
+      zoomCctv.y = Math.max(-batasY, Math.min(batasY, zoomCctv.y));
+      gambar.style.transform = 'translate(' + zoomCctv.x + 'px,' + zoomCctv.y + 'px) scale(' + zoomCctv.z + ')';
+    }
+
+    // Titik `dari` pada gambar berpindah ke titik `ke`, sambil diperbesar menjadi z
+    function zoomCctvKe(z, dari, ke) {
+      z = Math.max(1, Math.min(ZOOM_CCTV_MAKS, z));
+      const k = z / zoomCctv.z;
+      zoomCctv = { z: z, x: ke.x - (dari.x - zoomCctv.x) * k, y: ke.y - (dari.y - zoomCctv.y) * k };
+      terapkanZoomCctv();
+    }
+
+    window.ubahZoomCctv = function (kali) {
+      zoomCctvKe(zoomCctv.z * kali, { x: 0, y: 0 }, { x: 0, y: 0 });
+    };
+
+    function pasangGesturCctv(panggung) {
+      if (panggung.dataset.gestur) return;
+      panggung.dataset.gestur = '1';
+      const jari = new Map();
+      let ketuk = null;
+      // Posisi terhadap tengah layar; diputar balik bila panggung ditampilkan melintang di HP tegak
+      const titik = function (ev) {
+        const r = panggung.getBoundingClientRect();
+        const x = ev.clientX - r.left - r.width / 2;
+        const y = ev.clientY - r.top - r.height / 2;
+        const melintang = (r.width < r.height) !== (panggung.offsetWidth < panggung.offsetHeight);
+        return melintang ? { x: y, y: -x } : { x: x, y: y };
+      };
+      const ukur = function () {
+        const t = Array.from(jari.values());
+        if (t.length < 2) return { x: t[0].x, y: t[0].y, jarak: 0 };
+        return { x: (t[0].x + t[1].x) / 2, y: (t[0].y + t[1].y) / 2, jarak: Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) };
+      };
+      const aktif = function (ev) { return panggung.closest('.cctv-penuh') && !ev.target.closest('button'); };
+
+      panggung.addEventListener('pointerdown', function (ev) {
+        if (!aktif(ev) || jari.size >= 2) return;
+        try { panggung.setPointerCapture(ev.pointerId); } catch (e) { }
+        const t = titik(ev);
+        jari.set(ev.pointerId, t);
+        if (jari.size > 1) { ketuk = null; return; }
+        // Ketuk dua kali: perbesar di titik itu, atau kembali ke ukuran awal
+        const kini = Date.now();
+        if (ketuk && kini - ketuk.waktu < 300 && Math.hypot(t.x - ketuk.x, t.y - ketuk.y) < 40) {
+          ketuk = null;
+          zoomCctvKe(zoomCctv.z > 1.05 ? 1 : 2.5, t, t);
+        } else {
+          ketuk = { waktu: kini, x: t.x, y: t.y };
         }
-      } else {
-        toast('Ketuk ikon layar penuh langsung pada kontrol bawah video.', 'info');
+      });
+      panggung.addEventListener('pointermove', function (ev) {
+        if (!jari.has(ev.pointerId)) return;
+        const lama = ukur();
+        jari.set(ev.pointerId, titik(ev));
+        const baru = ukur();
+        zoomCctvKe(lama.jarak > 0 ? zoomCctv.z * baru.jarak / lama.jarak : zoomCctv.z, lama, baru);
+      });
+      const lepas = function (ev) { jari.delete(ev.pointerId); };
+      panggung.addEventListener('pointerup', lepas);
+      panggung.addEventListener('pointercancel', lepas);
+      panggung.addEventListener('wheel', function (ev) {
+        if (!aktif(ev)) return;
+        ev.preventDefault();
+        const t = titik(ev);
+        zoomCctvKe(zoomCctv.z * Math.exp(-Math.max(-60, Math.min(60, ev.deltaY)) / 300), t, t);
+      }, { passive: false });
+    }
+
+    window.layarPenuhMonitorCctv = function () {
+      const layar = layarCctv();
+      const panggung = layar && layar.querySelector('.cctv-panggung');
+      if (!panggung) return;
+      zoomCctv = { z: 1, x: 0, y: 0 };
+      layar.classList.add('cctv-penuh');
+      document.body.classList.add('cctv-terkunci');
+      pasangGesturCctv(panggung);
+      terapkanZoomCctv();
+      // iPhone tidak mendukung ini untuk elemen biasa; di sana layar diisi lewat CSS saja
+      const minta = layar.requestFullscreen || layar.webkitRequestFullscreen;
+      if (minta) {
+        try {
+          const janji = minta.call(layar);
+          if (janji && janji.catch) janji.catch(function () { });
+        } catch (e) { }
       }
     };
+
+    window.tutupLayarPenuhCctv = function () {
+      document.body.classList.remove('cctv-terkunci');
+      const layar = document.querySelector('.cctv-penuh');
+      if (layar) {
+        layar.classList.remove('cctv-penuh');
+        const gambar = layar.querySelector('.cctv-gambar');
+        if (gambar) gambar.style.transform = '';
+      }
+      const keluar = document.exitFullscreen || document.webkitExitFullscreen;
+      if (keluar && (document.fullscreenElement || document.webkitFullscreenElement)) {
+        try {
+          const janji = keluar.call(document);
+          if (janji && janji.catch) janji.catch(function () { });
+        } catch (e) { }
+      }
+    };
+
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (nama) {
+      document.addEventListener(nama, function () {
+        // Tombol kembali Android atau Esc menutup layar penuh bawaan
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) tutupLayarPenuhCctv();
+      });
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && document.querySelector('.cctv-penuh')) tutupLayarPenuhCctv();
+    });
+    window.addEventListener('resize', terapkanZoomCctv);
 
     function renderLayarSatuKamera(d, cam) {
       const sumber = tentukanSumberStreamKamera(d, cam);
@@ -1651,12 +1761,12 @@
           '</div>';
         if (sumber.tipe === 'rtc') {
           isiLayar = loadingOverlay +
-            '<div style="width:100%;height:100%;" data-rtc-ch="' + cam.ch + '" data-rtc-ws="' + esc(sumber.wsUrl) + '" data-rtc-hls="' + esc(sumber.hlsUrl || '') + '"></div>';
+            '<div class="cctv-gambar" data-rtc-ch="' + cam.ch + '" data-rtc-ws="' + esc(sumber.wsUrl) + '" data-rtc-hls="' + esc(sumber.hlsUrl || '') + '"></div>';
         } else if (sumber.tipe === 'video') {
           isiLayar = loadingOverlay +
-            '<video data-ch="' + cam.ch + '" data-hls-src="' + esc(sumber.url) + '" controls autoplay muted playsinline webkit-playsinline></video>';
+            '<div class="cctv-gambar"><video data-ch="' + cam.ch + '" data-hls-src="' + esc(sumber.url) + '" autoplay muted playsinline webkit-playsinline></video></div>';
         } else {
-          isiLayar = '<iframe src="' + esc(sumber.url) + '" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+          isiLayar = '<div class="cctv-gambar"><iframe src="' + esc(sumber.url) + '" allow="autoplay; fullscreen" allowfullscreen></iframe></div>';
         }
       } else {
         isiLayar =
@@ -1669,9 +1779,14 @@
           '</div>';
       }
 
-      return '<div class="cctv-screen">' +
+      return '<div class="cctv-screen"><div class="cctv-panggung">' +
         isiLayar +
-        '</div>';
+        '<button type="button" class="cctv-tutup" onclick="tutupLayarPenuhCctv()" aria-label="Tutup layar penuh">&times;</button>' +
+        '<div class="cctv-zoom">' +
+        '<button type="button" onclick="ubahZoomCctv(1/1.5)" aria-label="Perkecil">&minus;</button>' +
+        '<button type="button" onclick="ubahZoomCctv(1.5)" aria-label="Perbesar">+</button>' +
+        '</div>' +
+        '</div></div>';
     }
 
     window.renderMonitorCctv = renderMonitorCctv;
