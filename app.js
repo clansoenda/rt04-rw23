@@ -1140,8 +1140,8 @@
       document.getElementById('page-subtitle').textContent = 'Perumahan Rindang Garden RT 04 / RW 23';
 
       const denahUrl = window.GAS_API_URL
-        ? './denah-rt04.jpg'
-        : 'https://clansoenda.github.io/rt04-rw23/denah-rt04.jpg';
+        ? './denah-rt04.jpg?v=36'
+        : 'https://clansoenda.github.io/rt04-rw23/denah-rt04.jpg?v=36';
 
       document.getElementById('topbar-actions').innerHTML =
         '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Kembali</button>' +
@@ -2135,11 +2135,21 @@
         const kosong = kk.statusAktif === 'Rumah Kosong';
         const labelRumah = (kk.blok ? ('Blok ' + kk.blok + ' • ') : '') + 'No. ' + (kk.noRumah || '-');
         const namaKkTampil = kosong ? 'Rumah Kosong' : (kk.kepalaKeluarga || '-');
-        const anggota = kosong
+        const anggotaRaw = kosong
           ? []
           : (d.modePublik
             ? (kk.anggota || [])
             : (d.warga || []).filter(function (w) { return String(w.idKeluarga) === String(kk.id); }));
+        const bobotHubungan = function (hub) {
+          const h = String(hub || '').toLowerCase();
+          if (h.indexOf('kepala keluarga') > -1) return 1;
+          if (h.indexOf('istri') > -1 || h.indexOf('suami') > -1) return 2;
+          if (h.indexOf('anak') > -1) return 3;
+          return 4;
+        };
+        const anggota = anggotaRaw.slice().sort(function (a, b) {
+          return bobotHubungan(a.hubunganKeluarga) - bobotHubungan(b.hubunganKeluarga);
+        });
         totalAnggota += anggota.length;
 
         const headerInfo =
