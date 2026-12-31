@@ -2544,19 +2544,34 @@
     },
 
     // ============================================================
-    // AKSES CCTV LINGKUNGAN (TERPROTEKSI KHUSUS PENGURUS / ADMIN)
+    // AKSES LIVE CCTV LINGKUNGAN (IN-APP MONITOR KHUSUS PENGURUS)
     // ============================================================
     'cctv.ambil': async function () {
       const user = await wajibPengurus();
       const p = await bacaPengaturanMap();
+      let kamera = [];
+      try {
+        kamera = JSON.parse(p.cctv_kamera_json || '[]');
+      } catch (e) {
+        kamera = [];
+      }
+      if (!Array.isArray(kamera) || !kamera.length) {
+        kamera = [
+          { ch: 1, kode: 'ch1', nama: 'Kamera 1', url: '' },
+          { ch: 2, kode: 'ch2', nama: 'Kamera 2', url: '' },
+          { ch: 3, kode: 'ch3', nama: 'Kamera 3', url: '' },
+          { ch: 4, kode: 'ch4', nama: 'Kamera 4', url: '' }
+        ];
+      }
       return {
         nama: p.cctv_nama || 'cctv rt04',
         merk: p.cctv_merk || 'Hikvision',
-        aplikasi: p.cctv_aplikasi || 'DMSS',
         nomorSeri: p.cctv_sn || '',
         username: p.cctv_user || 'admin',
         password: p.cctv_pass || '',
+        gatewayUrl: String(p.cctv_gateway_url || '').replace(/\/+$/, ''),
         streamUrl: p.cctv_stream_url || '',
+        kamera: kamera,
         catatan: p.cctv_catatan || 'Pantauan Keamanan Lingkungan RT 04 / RW 23 Rindang Garden',
         bolehEdit: ['Administrator', 'Ketua RW', 'Ketua RT'].indexOf(user.peran) > -1
       };
@@ -2564,20 +2579,36 @@
 
     'cctv.simpan': async function (data) {
       const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT']);
+      const kameraInput = Array.isArray(data && data.kamera) ? data.kamera : [];
+      const kameraBersih = kameraInput
+        .map(function (k, idx) {
+          const chNum = Number(k.ch) || (idx + 1);
+          return {
+            ch: chNum,
+            kode: String(k.kode || ('ch' + chNum)).trim(),
+            nama: String(k.nama || ('Kamera ' + chNum)).trim(),
+            url: String(k.url || '').trim()
+          };
+        })
+        .filter(function (k) { return k.nama !== ''; });
+
       const patch = {
         cctv_nama: String((data && data.nama) || 'cctv rt04').trim(),
         cctv_merk: String((data && data.merk) || 'Hikvision').trim(),
-        cctv_aplikasi: String((data && data.aplikasi) || 'DMSS').trim(),
         cctv_sn: String((data && data.nomorSeri) || '').trim(),
         cctv_user: String((data && data.username) || 'admin').trim(),
+        cctv_gateway_url: String((data && data.gatewayUrl) || '').trim().replace(/\/+$/, ''),
         cctv_stream_url: String((data && data.streamUrl) || '').trim(),
         cctv_catatan: String((data && data.catatan) || '').trim()
       };
+      if (kameraBersih.length) {
+        patch.cctv_kamera_json = JSON.stringify(kameraBersih);
+      }
       if (data && typeof data.password === 'string' && data.password.trim() !== '') {
         patch.cctv_pass = data.password.trim();
       }
       await simpanPengaturanMap(patch, user.nama);
-      await catatLog(user, 'UBAH_CCTV', 'CCTV', 'SISTEM', 'Memperbarui konfigurasi akses CCTV lingkungan');
+      await catatLog(user, 'UBAH_CCTV', 'CCTV', 'SISTEM', 'Memperbarui konfigurasi live stream & channel CCTV');
       return { ok: true };
     },
 

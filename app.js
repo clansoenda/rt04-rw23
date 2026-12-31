@@ -539,6 +539,7 @@
         try { window.history.pushState({ menu: idMenu }, ''); } catch (e) { }
       }
       STATE.menuAktif = idMenu;
+      if (idMenu !== 'cctv' && typeof bersihkanPlayerCctv === 'function') bersihkanPlayerCctv();
       document.body.classList.toggle('mode-beranda-penuh', idMenu === 'beranda');
       document.body.classList.toggle('halaman-denah', idMenu === 'denah');
       renderDesktopTopnav(idMenu);
@@ -652,7 +653,7 @@
         '</button>' +
         '<button type="button" class="dhero-card" onclick="bukaHalaman(\'cctv\')">' +
         '<div class="dhero-icon portal-tile-teal">' + ICONS.cctv + '</div>' +
-        '<div class="dhero-card-text"><strong>CCTV Lingkungan</strong><span>Pantauan kamera keamanan Hikvision via aplikasi DMSS</span></div>' +
+        '<div class="dhero-card-text"><strong>CCTV Lingkungan</strong><span>Live monitor kamera keamanan RT04 langsung di aplikasi</span></div>' +
         '</button>' +
         '<button type="button" class="dhero-card" onclick="' + aksiPengaturan + '">' +
         '<div class="dhero-icon portal-tile-navy">' + ICONS.pengaturan + '</div>' +
@@ -1197,234 +1198,344 @@
     }
 
     // ============================================================
-    // AKSES CCTV LINGKUNGAN RT 04 / RW 23 (HIKVISION via DMSS)
+    // LIVE MONITOR CCTV LINGKUNGAN RT 04 / RW 23 (IN-APP VIEWER)
     // ============================================================
-    var cctvSandiTerlihat = false;
+    var cctvModeTampilan = 'single'; // 'single' | 'quad'
+    var cctvChannelAktif = 1;
+    var cctvJamTimer = null;
+    var cctvHlsInstances = [];
+    var janjiMuatHlsJs = null;
 
-    window.salinTeksCctv = function (kunciField, label) {
-      const d = STATE.cache.cctv || {};
-      let teks = '';
-      if (kunciField === 'semua') {
-        teks =
-          'CCTV ' + (STATE.identitas.namaRt || 'RT 04') + ' / ' + (STATE.identitas.namaRw || 'RW 23') + ' (' + (d.merk || 'Hikvision') + ' - ' + (d.aplikasi || 'DMSS') + ')\n' +
-          'Nomor Seri: ' + (d.nomorSeri || '-') + '\n' +
-          'Nama: ' + (d.nama || '-') + '\n' +
-          'Nama Pengguna: ' + (d.username || '-') + '\n' +
-          'Kata Sandi Perangkat: ' + (d.password || '-');
-      } else {
-        teks = String(d[kunciField] || '');
+    function bersihkanPlayerCctv() {
+      if (cctvJamTimer) {
+        clearInterval(cctvJamTimer);
+        cctvJamTimer = null;
       }
-      if (!teks) {
-        toast('Data ' + (label || '') + ' kosong.', 'info');
-        return;
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(teks).then(function () {
-          toast((label || 'Data') + ' disalin.');
-        }).catch(function () {
-          salinTeksFallbackCctv(teks, label);
+      if (cctvHlsInstances && cctvHlsInstances.length) {
+        cctvHlsInstances.forEach(function (inst) {
+          try { if (inst && inst.destroy) inst.destroy(); } catch (e) { }
         });
-      } else {
-        salinTeksFallbackCctv(teks, label);
       }
-    };
-
-    function salinTeksFallbackCctv(teks, label) {
-      const ta = document.createElement('textarea');
-      ta.value = teks;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); toast((label || 'Data') + ' disalin.'); } catch (e) { }
-      document.body.removeChild(ta);
+      cctvHlsInstances = [];
     }
 
-    window.toggleSandiCctv = function () {
-      cctvSandiTerlihat = !cctvSandiTerlihat;
-      const elVal = document.getElementById('cctv-pass-val');
-      const elBtn = document.getElementById('cctv-pass-toggle');
-      const d = STATE.cache.cctv || {};
-      if (elVal) {
-        elVal.textContent = cctvSandiTerlihat ? (d.password || '-') : '••••••••••••••';
+    function muatLibraryHlsJs() {
+      if (window.Hls) return Promise.resolve(window.Hls);
+      if (janjiMuatHlsJs) return janjiMuatHlsJs;
+      janjiMuatHlsJs = new Promise(function (resolve, reject) {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+        s.onload = function () { resolve(window.Hls); };
+        s.onerror = function () { janjiMuatHlsJs = null; reject(new Error('Gagal memuat pemutar HLS.')); };
+        document.head.appendChild(s);
+      });
+      return janjiMuatHlsJs;
+    }
+
+    function tentukanSumberStreamKamera(d, cam) {
+      // 1. Jika kamera punya URL khusus sendiri
+      const customUrl = String((cam && cam.url) || '').trim();
+      if (customUrl) {
+        const isHlsOrMp4 = /\.m3u8(\?|$)|\.mp4(\?|$)/i.test(customUrl);
+        return { tipe: isHlsOrMp4 ? 'video' : 'iframe', url: customUrl };
       }
-      if (elBtn) {
-        elBtn.textContent = cctvSandiTerlihat ? 'Sembunyikan' : 'Lihat';
+      // 2. Jika Gateway URL (go2rtc / Cloudflare Tunnel) sudah diisi -> otomatis arahkan ke stream.html?src=ch1..chN
+      const gw = String((d && d.gatewayUrl) || '').trim().replace(/\/+$/, '');
+      if (gw) {
+        const srcKode = encodeURIComponent((cam && cam.kode) || ('ch' + ((cam && cam.ch) || 1)));
+        return { tipe: 'iframe', url: gw + '/stream.html?src=' + srcKode + '&mode=mse,webrtc,hls' };
+      }
+      // 3. Fallback jika hanya mengisi 1 streamUrl global
+      const globalUrl = String((d && d.streamUrl) || '').trim();
+      if (globalUrl) {
+        const isHlsOrMp4 = /\.m3u8(\?|$)|\.mp4(\?|$)/i.test(globalUrl);
+        return { tipe: isHlsOrMp4 ? 'video' : 'iframe', url: globalUrl };
+      }
+      return null;
+    }
+
+    function pasangVideoHlsSetelahRender() {
+      const videos = document.querySelectorAll ? document.querySelectorAll('video[data-hls-src]') : [];
+      if (!videos || !videos.length) return;
+      for (let i = 0; i < videos.length; i++) {
+        (function (vid) {
+          const src = vid.getAttribute('data-hls-src') || '';
+          if (!src) return;
+          if (/\.mp4(\?|$)/i.test(src) || (vid.canPlayType && vid.canPlayType('application/vnd.apple.mpegurl'))) {
+            vid.src = src;
+            try { vid.play(); } catch (e) { }
+          } else {
+            muatLibraryHlsJs().then(function (HlsLib) {
+              if (HlsLib && HlsLib.isSupported()) {
+                const hls = new HlsLib({ lowLatencyMode: true });
+                hls.loadSource(src);
+                hls.attachMedia(vid);
+                hls.on(HlsLib.Events.MANIFEST_PARSED, function () {
+                  try { vid.play(); } catch (e) { }
+                });
+                cctvHlsInstances.push(hls);
+              } else {
+                vid.src = src;
+              }
+            }).catch(function () { });
+          }
+        })(videos[i]);
+      }
+    }
+
+    function mulaiJamOsdCctv() {
+      function updateJam() {
+        const elList = document.querySelectorAll ? document.querySelectorAll('.cctv-osd-clock') : [];
+        if (!elList || !elList.length) return;
+        const now = new Date();
+        const pad = function (n) { return String(n).padStart(2, '0'); };
+        const str = pad(now.getDate()) + '/' + pad(now.getMonth() + 1) + '/' + now.getFullYear() + ' ' +
+          pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+        for (let i = 0; i < elList.length; i++) {
+          elList[i].textContent = str;
+        }
+      }
+      updateJam();
+      if (typeof setInterval === 'function') {
+        cctvJamTimer = setInterval(updateJam, 1000);
+      }
+    }
+
+    window.pilihChannelCctv = function (chNum) {
+      cctvChannelAktif = Number(chNum) || 1;
+      cctvModeTampilan = 'single';
+      renderMonitorCctv();
+    };
+
+    window.gantiModeMonitorCctv = function (mode) {
+      cctvModeTampilan = mode === 'quad' ? 'quad' : 'single';
+      renderMonitorCctv();
+    };
+
+    window.layarPenuhMonitorCctv = function () {
+      const box = document.getElementById('cctv-monitor-grid');
+      if (!box) return;
+      const req = box.requestFullscreen || box.webkitRequestFullscreen || box.msRequestFullscreen;
+      if (req) {
+        try { req.call(box); } catch (e) { }
+      } else {
+        toast('Browser ini tidak mendukung layar penuh otomatis.', 'info');
       }
     };
 
-    window.bukaAplikasiDmss = function () {
-      const ua = String((navigator && navigator.userAgent) || '').toLowerCase();
-      const playUrl = 'https://play.google.com/store/apps/details?id=com.mm.android.DMSS';
-      const appStoreUrl = 'https://apps.apple.com/id/app/dmss/id1493268678';
-      if (ua.indexOf('android') > -1) {
-        // Buka langsung aplikasi DMSS yang terpasang di Android; jika belum terpasang arahkan ke Play Store
-        window.location.href = 'intent://#Intent;package=com.mm.android.DMSS;S.browser_fallback_url=' + encodeURIComponent(playUrl) + ';end';
-        return;
+    function renderLayarSatuKamera(d, cam) {
+      const sumber = tentukanSumberStreamKamera(d, cam);
+      const labelCh = 'CH ' + String(cam.ch).padStart(2, '0') + ' • ' + (cam.nama || ('Kamera ' + cam.ch));
+      let isiLayar = '';
+      if (sumber && sumber.url) {
+        isiLayar = sumber.tipe === 'video'
+          ? '<video data-hls-src="' + esc(sumber.url) + '" controls autoplay muted playsinline></video>'
+          : '<iframe src="' + esc(sumber.url) + '" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+      } else {
+        isiLayar =
+          '<div class="cctv-standby-box">' +
+          '<div class="cctv-standby-icon">' + ICONS.cctv + '</div>' +
+          '<div style="font-weight:700;font-size:14px;color:#f8fafc;">Menunggu Koneksi Gateway Stream CCTV</div>' +
+          '<div style="font-size:12px;color:#94a3b8;max-width:430px;line-height:1.45;">Perangkat <strong>' + esc(d.merk || 'Hikvision') + ' (' + esc(d.nama || 'cctv rt04') + ')</strong> terdaftar dengan SN <code>' + esc(d.nomorSeri || '-') + '</code>. Hubungkan URL Gateway Stream (<code>go2rtc</code> / HLS) agar video langsung tampil live di layar ini tanpa aplikasi lain.</div>' +
+          (d.bolehEdit
+            ? '<button type="button" class="btn btn-primary btn-sm" style="margin-top:4px;" onclick="bukaModalEditCctv()">Hubungkan Live Stream</button>'
+            : '') +
+          '</div>';
       }
-      if (/iphone|ipad|ipod/.test(ua)) {
-        const t0 = Date.now();
-        window.location.href = 'dmss://';
-        setTimeout(function () {
-          if (Date.now() - t0 < 1800) {
-            window.open(appStoreUrl, '_blank', 'noopener');
-          }
-        }, 1200);
-        return;
-      }
-      // Di Laptop / Desktop: tampilkan pilihan unduh DMSS Mobile / SmartPSS Lite
-      window.open(playUrl, '_blank', 'noopener');
+
+      return '<div class="cctv-screen" ondblclick="pilihChannelCctv(' + cam.ch + ')">' +
+        '<div class="cctv-osd-top">' +
+        '<span class="cctv-osd-badge">' + esc(labelCh) + '</span>' +
+        '<span class="cctv-osd-badge cctv-osd-clock">--/--/---- --:--:--</span>' +
+        '</div>' +
+        isiLayar +
+        '</div>';
+    }
+
+    function renderMonitorCctv() {
+      bersihkanPlayerCctv();
+      const d = STATE.cache.cctv || {};
+      const kamera = (Array.isArray(d.kamera) && d.kamera.length)
+        ? d.kamera
+        : [{ ch: 1, kode: 'ch1', nama: 'Kamera 1', url: '' }];
+
+      let camAktif = kamera.find(function (k) { return Number(k.ch) === Number(cctvChannelAktif); }) || kamera[0];
+      cctvChannelAktif = camAktif.ch;
+
+      const adaStreamAktif = kamera.some(function (k) { return Boolean(tentukanSumberStreamKamera(d, k)); });
+
+      const tabsHtml = cctvModeTampilan === 'single'
+        ? ('<div class="cctv-ch-strip">' +
+          kamera.map(function (k) {
+            const aktif = Number(k.ch) === Number(camAktif.ch) ? ' active' : '';
+            return '<button type="button" class="cctv-ch-tab' + aktif + '" onclick="pilihChannelCctv(' + k.ch + ')">' +
+              'CH ' + k.ch + ' &bull; ' + esc(k.nama) + '</button>';
+          }).join('') +
+          '</div>')
+        : '';
+
+      const daftarTampil = cctvModeTampilan === 'quad' ? kamera.slice(0, 4) : [camAktif];
+      const gridClass = cctvModeTampilan === 'quad' ? 'cctv-grid-quad' : 'cctv-grid-single';
+
+      const monitorHtml =
+        '<div class="cctv-shell">' +
+        '<div class="cctv-monitor-card">' +
+        '<div class="cctv-toolbar">' +
+        '<div class="cctv-status-pill">' +
+        '<span class="cctv-dot' + (adaStreamAktif ? ' live' : '') + '"></span>' +
+        '<span>' + (adaStreamAktif ? 'LIVE STREAM AKTIF' : 'SIAGA GATEWAY') + ' &bull; ' + esc((d.nama || 'CCTV RT 04').toUpperCase()) + '</span>' +
+        '</div>' +
+        '<div class="cctv-mode-group">' +
+        '<button type="button" class="cctv-mode-btn' + (cctvModeTampilan === 'single' ? ' active' : '') + '" onclick="gantiModeMonitorCctv(\'single\')">1 Kamera</button>' +
+        (kamera.length > 1
+          ? '<button type="button" class="cctv-mode-btn' + (cctvModeTampilan === 'quad' ? ' active' : '') + '" onclick="gantiModeMonitorCctv(\'quad\')">Grid 2&times;2</button>'
+          : '') +
+        '<button type="button" class="cctv-mode-btn" onclick="muatCctv()">Muat Ulang</button>' +
+        (adaStreamAktif
+          ? '<button type="button" class="cctv-mode-btn" onclick="layarPenuhMonitorCctv()">Layar Penuh</button>'
+          : '') +
+        '</div>' +
+        '</div>' +
+        tabsHtml +
+        '<div id="cctv-monitor-grid" class="' + gridClass + '">' +
+        daftarTampil.map(function (k) { return renderLayarSatuKamera(d, k); }).join('') +
+        '</div>' +
+        '</div>' +
+
+        '<details class="cctv-info-accordion">' +
+        '<summary>Detail Perangkat DVR (' + esc(d.merk || 'Hikvision') + ' &bull; ' + kamera.length + ' Channel)</summary>' +
+        '<div style="margin-top:8px;display:grid;gap:4px;font-size:12px;color:#4b5563;">' +
+        '<div><strong>Nama Perangkat:</strong> ' + esc(d.nama || '-') + ' &nbsp;|&nbsp; <strong>SN:</strong> <code>' + esc(d.nomorSeri || '-') + '</code></div>' +
+        '<div><strong>Keterangan:</strong> ' + esc(d.catatan || '-') + '</div>' +
+        '</div>' +
+        '</details>' +
+        '</div>';
+
+      document.getElementById('main-content').innerHTML = monitorHtml;
+      pasangVideoHlsSetelahRender();
+      mulaiJamOsdCctv();
+    }
+
+    window.tambahBarisKameraCctv = function () {
+      const wrap = document.getElementById('f-cctv-cam-list');
+      if (!wrap) return;
+      const idx = (wrap.querySelectorAll ? wrap.querySelectorAll('.cctv-cam-edit-row').length : 0) + 1;
+      const div = document.createElement('div');
+      div.className = 'cctv-cam-edit-row';
+      div.innerHTML =
+        '<input type="number" class="cam-ch-inp" value="' + idx + '" min="1" max="32" title="Nomor Channel">' +
+        '<input type="text" class="cam-nama-inp" value="Kamera ' + idx + '" placeholder="Nama lokasi kamera">' +
+        '<input type="url" class="cam-url-inp" value="" placeholder="URL stream khusus (opsional)">';
+      wrap.appendChild(div);
     };
 
     window.bukaModalEditCctv = function () {
       const d = STATE.cache.cctv || {};
+      const kamera = (Array.isArray(d.kamera) && d.kamera.length)
+        ? d.kamera
+        : [
+          { ch: 1, kode: 'ch1', nama: 'Kamera 1', url: '' },
+          { ch: 2, kode: 'ch2', nama: 'Kamera 2', url: '' },
+          { ch: 3, kode: 'ch3', nama: 'Kamera 3', url: '' },
+          { ch: 4, kode: 'ch4', nama: 'Kamera 4', url: '' }
+        ];
+
+      const barisKameraHtml = kamera.map(function (k) {
+        return '<div class="cctv-cam-edit-row">' +
+          '<input type="number" class="cam-ch-inp" value="' + Number(k.ch || 1) + '" min="1" max="32" title="Nomor Channel">' +
+          '<input type="text" class="cam-nama-inp" value="' + esc(k.nama || '') + '" placeholder="Nama lokasi kamera">' +
+          '<input type="url" class="cam-url-inp" value="' + esc(k.url || '') + '" placeholder="URL stream khusus (opsional)">' +
+          '</div>';
+      }).join('');
+
       const html =
         '<form onsubmit="simpanKonfigurasiCctv(event)">' +
-        '<div class="form-row">' +
-        '<div class="form-group"><label>Merk Kamera / DVR</label><input type="text" id="f-cctv-merk" value="' + esc(d.merk || 'Hikvision') + '" required></div>' +
-        '<div class="form-group"><label>Aplikasi Pemantau</label><input type="text" id="f-cctv-app" value="' + esc(d.aplikasi || 'DMSS') + '" required></div>' +
+        '<div class="notice notice-green" style="font-size:12px;margin-bottom:10px;">' +
+        'Isi <strong>URL Gateway Stream</strong> (dari <code>cctv-bridge / go2rtc</code>) agar seluruh channel kamera langsung tampil live di dalam aplikasi tanpa membuka aplikasi lain.' +
+        '</div>' +
+        '<div class="form-group">' +
+        '<label>URL Gateway Stream Utama (HTTPS go2rtc / Cloudflare Tunnel)</label>' +
+        '<input type="url" id="f-cctv-gateway" value="' + esc(d.gatewayUrl || '') + '" placeholder="Contoh: https://xxxx.trycloudflare.com">' +
+        '</div>' +
+        '<div class="form-group">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">' +
+        '<label style="margin:0;">Daftar Channel Kamera (CH, Nama Titik, URL Opsional)</label>' +
+        '<button type="button" class="btn btn-secondary btn-sm" style="padding:3px 9px;font-size:11.5px;" onclick="tambahBarisKameraCctv()">+ Tambah Channel</button>' +
+        '</div>' +
+        '<div id="f-cctv-cam-list">' + barisKameraHtml + '</div>' +
         '</div>' +
         '<div class="form-row">' +
-        '<div class="form-group"><label>Nomor Seri (SN P2P)</label><input type="text" id="f-cctv-sn" value="' + esc(d.nomorSeri || '') + '" required></div>' +
-        '<div class="form-group"><label>Nama Perangkat</label><input type="text" id="f-cctv-nama" value="' + esc(d.nama || 'cctv rt04') + '" required></div>' +
+        '<div class="form-group"><label>Nama DVR</label><input type="text" id="f-cctv-nama" value="' + esc(d.nama || 'cctv rt04') + '" required></div>' +
+        '<div class="form-group"><label>Nomor Seri (SN)</label><input type="text" id="f-cctv-sn" value="' + esc(d.nomorSeri || '') + '" required></div>' +
         '</div>' +
         '<div class="form-row">' +
-        '<div class="form-group"><label>Nama Pengguna</label><input type="text" id="f-cctv-user" value="' + esc(d.username || 'admin') + '" required></div>' +
-        '<div class="form-group"><label>Kata Sandi Perangkat</label><input type="text" id="f-cctv-pass" value="' + esc(d.password || '') + '" placeholder="Isi kata sandi perangkat" required></div>' +
+        '<div class="form-group"><label>Pengguna DVR</label><input type="text" id="f-cctv-user" value="' + esc(d.username || 'admin') + '" required></div>' +
+        '<div class="form-group"><label>Sandi DVR</label><input type="password" id="f-cctv-pass" value="' + esc(d.password || '') + '" required></div>' +
         '</div>' +
-        '<div class="form-group"><label>URL Live Stream Web (Opsional — HLS .m3u8 / Embed Web)</label><input type="url" id="f-cctv-stream" value="' + esc(d.streamUrl || '') + '" placeholder="Kosongkan jika hanya diakses lewat aplikasi DMSS"></div>' +
-        '<div class="form-group"><label>Catatan Lokasi / Keterangan</label><input type="text" id="f-cctv-catatan" value="' + esc(d.catatan || '') + '"></div>' +
-        '<button type="submit" class="btn btn-primary btn-block" id="btn-simpan-cctv">Simpan Pengaturan CCTV</button>' +
+        '<input type="hidden" id="f-cctv-merk" value="' + esc(d.merk || 'Hikvision') + '">' +
+        '<input type="hidden" id="f-cctv-catatan" value="' + esc(d.catatan || 'Pantauan Keamanan Lingkungan RT 04 / RW 23 Rindang Garden') + '">' +
+        '<button type="submit" class="btn btn-primary btn-block" id="btn-simpan-cctv">Simpan &amp; Tampilkan Live CCTV</button>' +
         '</form>';
-      bukaModal('Pengaturan Akses CCTV', html);
+      bukaModal('Pengaturan Live Stream CCTV', html);
     };
 
     window.simpanKonfigurasiCctv = function (e) {
       e.preventDefault();
       const btn = document.getElementById('btn-simpan-cctv');
       if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+
+      const rows = document.querySelectorAll ? document.querySelectorAll('#f-cctv-cam-list .cctv-cam-edit-row') : [];
+      const kamera = [];
+      for (let i = 0; i < rows.length; i++) {
+        const chEl = rows[i].querySelector('.cam-ch-inp');
+        const nmEl = rows[i].querySelector('.cam-nama-inp');
+        const urEl = rows[i].querySelector('.cam-url-inp');
+        const chNum = Number(chEl && chEl.value) || (i + 1);
+        const nama = String((nmEl && nmEl.value) || '').trim();
+        if (nama) {
+          kamera.push({
+            ch: chNum,
+            kode: 'ch' + chNum,
+            nama: nama,
+            url: String((urEl && urEl.value) || '').trim()
+          });
+        }
+      }
+
       api('cctv.simpan', {
         merk: document.getElementById('f-cctv-merk').value,
-        aplikasi: document.getElementById('f-cctv-app').value,
         nomorSeri: document.getElementById('f-cctv-sn').value,
         nama: document.getElementById('f-cctv-nama').value,
         username: document.getElementById('f-cctv-user').value,
         password: document.getElementById('f-cctv-pass').value,
-        streamUrl: document.getElementById('f-cctv-stream').value,
+        gatewayUrl: document.getElementById('f-cctv-gateway').value,
+        kamera: kamera,
         catatan: document.getElementById('f-cctv-catatan').value
       }).then(function () {
         tutupModal();
-        toast('Konfigurasi CCTV berhasil diperbarui.');
+        toast('Pengaturan Live CCTV berhasil disimpan.');
         muatCctv();
       }).catch(function (err) {
-        if (btn) { btn.disabled = false; btn.textContent = 'Simpan Pengaturan CCTV'; }
+        if (btn) { btn.disabled = false; btn.textContent = 'Simpan & Tampilkan Live CCTV'; }
         toast(err.message || 'Gagal menyimpan pengaturan CCTV.', 'error');
       });
     };
 
     function muatCctv() {
-      cctvSandiTerlihat = false;
-      document.getElementById('page-title').textContent = 'CCTV Lingkungan';
-      document.getElementById('page-subtitle').textContent = 'Pantauan kamera keamanan lingkungan (Khusus Pengurus)';
+      bersihkanPlayerCctv();
+      document.getElementById('page-title').textContent = 'Live CCTV Lingkungan';
+      document.getElementById('page-subtitle').textContent = 'Monitor pantauan kamera langsung di aplikasi';
       document.getElementById('topbar-actions').innerHTML = '';
 
       api('cctv.ambil', {}).then(function (d) {
         STATE.cache.cctv = d;
         if (d.bolehEdit) {
           document.getElementById('topbar-actions').innerHTML =
-            '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaModalEditCctv()">Ubah Pengaturan</button>';
+            '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalEditCctv()">Atur Kamera &amp; Stream</button>';
         }
-
-        let streamHtml = '';
-        if (d.streamUrl) {
-          const isVideo = /\.m3u8(\?|$)|\.mp4(\?|$)/i.test(d.streamUrl);
-          streamHtml =
-            '<div class="cctv-card">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
-            '<strong style="font-size:14px;color:#111827;">Live Pantauan Web</strong>' +
-            '<span class="badge badge-green">Online</span>' +
-            '</div>' +
-            '<div class="cctv-stream-frame">' +
-            (isVideo
-              ? '<video src="' + esc(d.streamUrl) + '" controls autoplay muted playsinline></video>'
-              : '<iframe src="' + esc(d.streamUrl) + '" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>') +
-            '</div>' +
-            '</div>';
-        }
-
-        const html =
-          '<div class="cctv-shell">' +
-          streamHtml +
-          '<div class="cctv-card">' +
-          '<div class="cctv-top-meta">' +
-          '<div class="cctv-brand-wrap">' +
-          '<div class="cctv-brand-icon">' + ICONS.cctv + '</div>' +
-          '<div>' +
-          '<div style="font-weight:700;font-size:15px;color:#111827;">' + esc(d.merk || 'Hikvision') + ' &bull; Aplikasi ' + esc(d.aplikasi || 'DMSS') + '</div>' +
-          '<div style="font-size:12px;color:#6b7280;">' + esc(d.catatan || 'Pantauan Keamanan RT 04 / RW 23') + '</div>' +
-          '</div>' +
-          '</div>' +
-          '<span class="badge badge-green">Terproteksi Pengurus</span>' +
-          '</div>' +
-
-          '<div class="cctv-cred-row">' +
-          '<span class="cctv-cred-lbl">Nomor Seri</span>' +
-          '<div class="cctv-cred-val-wrap">' +
-          '<span class="cctv-cred-val">' + esc(d.nomorSeri || '-') + '</span>' +
-          '<button type="button" class="cctv-mini-btn" onclick="salinTeksCctv(\'nomorSeri\', \'Nomor Seri\')">Salin</button>' +
-          '</div>' +
-          '</div>' +
-
-          '<div class="cctv-cred-row">' +
-          '<span class="cctv-cred-lbl">Nama</span>' +
-          '<div class="cctv-cred-val-wrap">' +
-          '<span class="cctv-cred-val">' + esc(d.nama || '-') + '</span>' +
-          '<button type="button" class="cctv-mini-btn" onclick="salinTeksCctv(\'nama\', \'Nama CCTV\')">Salin</button>' +
-          '</div>' +
-          '</div>' +
-
-          '<div class="cctv-cred-row">' +
-          '<span class="cctv-cred-lbl">Nama Pengguna</span>' +
-          '<div class="cctv-cred-val-wrap">' +
-          '<span class="cctv-cred-val">' + esc(d.username || '-') + '</span>' +
-          '<button type="button" class="cctv-mini-btn" onclick="salinTeksCctv(\'username\', \'Nama Pengguna\')">Salin</button>' +
-          '</div>' +
-          '</div>' +
-
-          '<div class="cctv-cred-row">' +
-          '<span class="cctv-cred-lbl">Kata Sandi Perangkat</span>' +
-          '<div class="cctv-cred-val-wrap">' +
-          '<span class="cctv-cred-val" id="cctv-pass-val">••••••••••••••</span>' +
-          '<div style="display:flex;gap:5px;flex-shrink:0;">' +
-          '<button type="button" class="cctv-mini-btn" id="cctv-pass-toggle" onclick="toggleSandiCctv()">Lihat</button>' +
-          '<button type="button" class="cctv-mini-btn" onclick="salinTeksCctv(\'password\', \'Kata Sandi CCTV\')">Salin</button>' +
-          '</div>' +
-          '</div>' +
-          '</div>' +
-
-          '<div class="cctv-actions-grid">' +
-          '<button type="button" class="btn btn-primary" style="justify-content:center;" onclick="bukaAplikasiDmss()">' + ICONS.cctv + '<span>Buka Aplikasi DMSS</span></button>' +
-          '<button type="button" class="btn btn-secondary" style="justify-content:center;" onclick="salinTeksCctv(\'semua\', \'Semua data akses CCTV\')">Salin Semua Data</button>' +
-          '</div>' +
-          '<div style="margin-top:10px;display:flex;justify-content:center;gap:14px;flex-wrap:wrap;font-size:12px;">' +
-          '<a href="https://play.google.com/store/apps/details?id=com.mm.android.DMSS" target="_blank" rel="noopener" style="color:#15803d;font-weight:600;text-decoration:none;">Unduh DMSS (Android Play Store) &rarr;</a>' +
-          '<a href="https://apps.apple.com/id/app/dmss/id1493268678" target="_blank" rel="noopener" style="color:#15803d;font-weight:600;text-decoration:none;">Unduh DMSS (iPhone App Store) &rarr;</a>' +
-          '</div>' +
-          '</div>' +
-
-          '<div class="cctv-card">' +
-          '<div style="font-weight:700;font-size:13.5px;color:#111827;margin-bottom:6px;">Cara Buka Cepat di Aplikasi DMSS (1 Kali Saja)</div>' +
-          '<ol class="cctv-steps">' +
-          '<li>Buka aplikasi <strong>DMSS</strong> di HP, ketuk ikon <strong>(+)</strong> di kanan atas, lalu pilih <strong>SN/Pindai</strong> &rarr; <strong>Masukkan SN Secara Manual</strong>.</li>' +
-          '<li>Tempel <strong>Nomor Seri</strong> di atas, pilih tipe perangkat <strong>DVR / XVR / NVR</strong>, lalu ketuk <strong>Berikutnya</strong>.</li>' +
-          '<li>Isi <strong>Nama</strong> (<code>' + esc(d.nama || 'cctv rt04') + '</code>), <strong>Nama Pengguna</strong> (<code>' + esc(d.username || 'admin') + '</code>), dan <strong>Kata Sandi Perangkat</strong> lalu ketuk <strong>Simpan</strong>.</li>' +
-          '</ol>' +
-          '</div>' +
-          '</div>';
-
-        document.getElementById('main-content').innerHTML = html;
+        renderMonitorCctv();
       }).catch(function (err) {
-        toast(err.message || 'Gagal memuat akses CCTV.', 'error');
+        toast(err.message || 'Gagal memuat monitor CCTV.', 'error');
       });
     }
 
