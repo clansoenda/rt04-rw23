@@ -766,7 +766,7 @@
   .cctv-posisi { margin-left: 10px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--teks); }
   .cctv-screen video.cctv-lebar { object-fit: fill !important; }
   .cctv-panggung { position: absolute; inset: 0; overflow: hidden; }
-  .cctv-gambar { width: 100%; height: 100%; }
+  .cctv-gambar { position: relative; width: 100%; height: 100%; }
   .cctv-tutup, .cctv-zoom { display: none; }
   body.cctv-terkunci { overflow: hidden; }
 
@@ -807,6 +807,22 @@
   .cctv-penuh video { pointer-events: none; }
   .cctv-tutup, .cctv-zoom { position: absolute; z-index: 4; }
   .cctv-penuh .cctv-tutup { display: block; top: 16px; right: 16px; }
+  .cctv-hd { position: absolute; inset: 0; opacity: 0; }
+  .cctv-hd.siap { opacity: 1; }
+  .cctv-mutu { display: none; }
+  .cctv-penuh .cctv-mutu:not(:empty) {
+    display: block;
+    position: absolute;
+    z-index: 4;
+    bottom: 16px;
+    left: max(16px, env(safe-area-inset-top));
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 13px;
+    pointer-events: none;
+  }
   .cctv-penuh .cctv-zoom { display: grid; gap: 8px; bottom: 16px; right: 16px; }
   .cctv-tutup, .cctv-zoom button {
     width: 48px;

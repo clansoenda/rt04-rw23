@@ -1600,8 +1600,10 @@
           // Hitung ulang waktu tunggu setelah aplikasi dibuka kembali
           cctvFrameTerakhir = 0;
           cctvMulaiSambung = Date.now();
+          if (hdCctv) hdCctv.terakhir = Date.now();
           return;
         }
+        pantauHdCctv();
         if (cctvDitolak || (cctvMode === 'rekaman' && rekaman.jeda)) return;
         const now = Date.now();
         if (cctvFrameTerakhir && now - cctvFrameTerakhir < 8000) return;
@@ -1636,12 +1638,82 @@
       gambar.style.transform = 'translate(' + zoomCctv.x + 'px,' + zoomCctv.y + 'px) scale(' + zoomCctv.z + ')';
     }
 
+    // Live biasa hanya 352x288 supaya cepat dan hemat kuota. Saat di-zoom, siaran resolusi penuh (kuota sekitar
+    // 10 kali lipat) dimuat di atasnya, jadi gambar tidak pernah kosong selama HD belum siap atau terputus.
+    var hdCctv = null;
+    var hdGagal = false;
+
+    function labelHdCctv(teks) {
+      const label = document.querySelector('.cctv-mutu');
+      if (label) label.textContent = teks;
+    }
+
+    function mulaiHdCctv() {
+      const holder = document.querySelector('.cctv-penuh .cctv-gambar[data-rtc-ws]');
+      if (hdCctv || hdGagal || !holder || cctvMode !== 'live' || typeof customElements === 'undefined' || !customElements.get('video-rtc')) return;
+      const wsUrl = holder.getAttribute('data-rtc-ws').replace(/([?&])src=(ch\d+)$/, '$1src=hd&kamera=$2');
+      if (wsUrl.indexOf('src=hd') === -1) return;
+      const el = document.createElement('video-rtc');
+      el.className = 'cctv-hd';
+      el.mode = 'mse,hls';
+      el.media = 'video';
+      el.background = false;
+      el.visibilityCheck = true;
+      pakaiTiketCctv(el, wsUrl);
+      holder.appendChild(el);
+      cctvRtcPlayers.push(el);
+      hdCctv = { el: el, siap: false, terakhir: Date.now(), tanpaZoom: 0 };
+      el.video.controls = false;
+      el.video.addEventListener('timeupdate', function () {
+        if (!hdCctv || hdCctv.el !== el || el.video.readyState < 2) return;
+        hdCctv.terakhir = Date.now();
+        if (hdCctv.siap) return;
+        hdCctv.siap = true;
+        el.video.classList.toggle('cctv-lebar', el.video.videoWidth / el.video.videoHeight < 1.5);
+        el.classList.add('siap');
+        labelHdCctv('HD');
+      });
+      labelHdCctv('Memuat gambar tajam...');
+    }
+
+    function hentikanHdCctv() {
+      if (!hdCctv) return;
+      const el = hdCctv.el;
+      hdCctv = null;
+      labelHdCctv('');
+      cctvRtcPlayers = cctvRtcPlayers.filter(function (p) { return p !== el; });
+      el.onconnect = function () { return false; };
+      if (el.reconnectTID) { clearTimeout(el.reconnectTID); el.reconnectTID = 0; }
+      el.ondisconnect();
+      el.remove();
+    }
+
+    function pantauHdCctv() {
+      if (!hdCctv) return;
+      // Kembali hemat bila zoom sudah dikembalikan selama 5 detik
+      hdCctv.tanpaZoom = zoomCctv.z > 1.05 ? 0 : hdCctv.tanpaZoom + 1;
+      if (hdCctv.tanpaZoom >= 5) return hentikanHdCctv();
+      const diam = Date.now() - hdCctv.terakhir;
+      if (hdCctv.siap && diam > 3000) {
+        // HD terputus: tampilkan lagi siaran hemat di bawahnya sambil menunggu sambung ulang
+        hdCctv.siap = false;
+        hdCctv.el.classList.remove('siap');
+        labelHdCctv('Memuat gambar tajam...');
+      }
+      if (diam > 25000) {
+        hentikanHdCctv();
+        hdGagal = true; // dicoba lagi saat layar penuh dibuka kembali
+        labelHdCctv('Gambar tajam belum tersedia');
+      }
+    }
+
     // Titik `dari` pada gambar berpindah ke titik `ke`, sambil diperbesar menjadi z
     function zoomCctvKe(z, dari, ke) {
       z = Math.max(1, Math.min(ZOOM_CCTV_MAKS, z));
       const k = z / zoomCctv.z;
       zoomCctv = { z: z, x: ke.x - (dari.x - zoomCctv.x) * k, y: ke.y - (dari.y - zoomCctv.y) * k };
       terapkanZoomCctv();
+      if (z > 1.2) mulaiHdCctv();
     }
 
     window.ubahZoomCctv = function (kali) {
@@ -1722,6 +1794,9 @@
 
     window.tutupLayarPenuhCctv = function () {
       document.body.classList.remove('cctv-terkunci');
+      hentikanHdCctv();
+      hdGagal = false;
+      labelHdCctv('');
       const layar = document.querySelector('.cctv-penuh');
       if (layar) {
         layar.classList.remove('cctv-penuh');
@@ -1782,6 +1857,7 @@
       return '<div class="cctv-screen"><div class="cctv-panggung">' +
         isiLayar +
         '<button type="button" class="cctv-tutup" onclick="tutupLayarPenuhCctv()" aria-label="Tutup layar penuh">&times;</button>' +
+        '<div class="cctv-mutu" role="status"></div>' +
         '<div class="cctv-zoom">' +
         '<button type="button" onclick="ubahZoomCctv(1/1.5)" aria-label="Perkecil">&minus;</button>' +
         '<button type="button" onclick="ubahZoomCctv(1.5)" aria-label="Perbesar">+</button>' +
