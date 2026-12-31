@@ -241,14 +241,84 @@
       return '<span class="badge badge-blue">' + esc(s) + '</span>';
     }
 
-    // Modal helpers
-    window.bukaModal = function (judul, htmlBody) {
+    // Modal helpers (dengan kompensasi zoom visualViewport agar popup tidak membesar saat halaman di-zoom)
+    function sinkronModalVisualViewport() {
+      const backdrop = document.getElementById('modal-backdrop');
+      if (!backdrop || backdrop.classList.contains('hidden')) return;
+      const box = backdrop.querySelector ? backdrop.querySelector('.modal-box') : null;
+      const vv = window.visualViewport;
+      if (vv && vv.scale && vv.scale > 1.02 && box) {
+        const isKompak = box.classList.contains('modal-kompak');
+        const targetPhysW = Math.max(240, Math.min(Math.round(vv.width * vv.scale - 28), isKompak ? 340 : 520));
+        const targetPhysMaxH = Math.max(220, Math.round(vv.height * vv.scale * (isKompak ? 0.76 : 0.86)));
+        backdrop.style.left = vv.offsetLeft + 'px';
+        backdrop.style.top = vv.offsetTop + 'px';
+        backdrop.style.width = vv.width + 'px';
+        backdrop.style.height = vv.height + 'px';
+        backdrop.style.right = 'auto';
+        backdrop.style.bottom = 'auto';
+        backdrop.style.padding = '0px';
+        box.style.width = targetPhysW + 'px';
+        box.style.maxWidth = targetPhysW + 'px';
+        box.style.maxHeight = targetPhysMaxH + 'px';
+        box.style.flexShrink = '0';
+        box.style.transform = 'scale(' + (1 / vv.scale).toFixed(4) + ')';
+        box.style.transformOrigin = 'center center';
+      } else {
+        backdrop.style.left = '';
+        backdrop.style.top = '';
+        backdrop.style.width = '';
+        backdrop.style.height = '';
+        backdrop.style.right = '';
+        backdrop.style.bottom = '';
+        backdrop.style.padding = '';
+        if (box) {
+          box.style.width = '';
+          box.style.maxWidth = '';
+          box.style.maxHeight = '';
+          box.style.flexShrink = '';
+          box.style.transform = '';
+          box.style.transformOrigin = '';
+        }
+      }
+    }
+
+    if (window.visualViewport && window.visualViewport.addEventListener) {
+      window.visualViewport.addEventListener('resize', sinkronModalVisualViewport);
+      window.visualViewport.addEventListener('scroll', sinkronModalVisualViewport);
+    }
+
+    window.bukaModal = function (judul, htmlBody, opsi) {
+      const backdrop = document.getElementById('modal-backdrop');
+      const box = backdrop && backdrop.querySelector ? backdrop.querySelector('.modal-box') : null;
+      if (box) {
+        box.classList.toggle('modal-kompak', Boolean(opsi && opsi.kompak));
+      }
       document.getElementById('modal-title').textContent = judul;
       document.getElementById('modal-body').innerHTML = htmlBody;
-      document.getElementById('modal-backdrop').classList.remove('hidden');
+      backdrop.classList.remove('hidden');
+      sinkronModalVisualViewport();
     };
     window.tutupModal = function () {
-      document.getElementById('modal-backdrop').classList.add('hidden');
+      const backdrop = document.getElementById('modal-backdrop');
+      const box = backdrop && backdrop.querySelector ? backdrop.querySelector('.modal-box') : null;
+      backdrop.classList.add('hidden');
+      backdrop.style.left = '';
+      backdrop.style.top = '';
+      backdrop.style.width = '';
+      backdrop.style.height = '';
+      backdrop.style.right = '';
+      backdrop.style.bottom = '';
+      backdrop.style.padding = '';
+      if (box) {
+        box.classList.remove('modal-kompak');
+        box.style.width = '';
+        box.style.maxWidth = '';
+        box.style.maxHeight = '';
+        box.style.flexShrink = '';
+        box.style.transform = '';
+        box.style.transformOrigin = '';
+      }
       document.getElementById('modal-body').innerHTML = '';
     };
     window.tutupModalJikaBackdrop = function (e) {
@@ -762,7 +832,166 @@
       return targetEl;
     }
 
+    var denahZoomState = { scale: 1, tx: 0, ty: 0 };
+    var denahAbaiKlikSampai = 0;
+
+    function batasiGeserDenah(scale, tx, ty) {
+      const vp = document.getElementById('denah-map-viewport');
+      if (!vp || scale <= 1.005) return { scale: 1, tx: 0, ty: 0 };
+      const vw = vp.clientWidth || 1;
+      const vh = vp.clientHeight || 1;
+      const minX = vw - vw * scale;
+      const minY = vh - vh * scale;
+      return {
+        scale: scale,
+        tx: Math.min(0, Math.max(minX, tx)),
+        ty: Math.min(0, Math.max(minY, ty))
+      };
+    }
+
+    function terapkanTransformDenah() {
+      const vp = document.getElementById('denah-map-viewport');
+      const st = document.getElementById('denah-map-stage');
+      const lbl = document.getElementById('denah-zoom-label');
+      if (!vp || !st) return;
+      const z = batasiGeserDenah(denahZoomState.scale, denahZoomState.tx, denahZoomState.ty);
+      denahZoomState = z;
+      if (z.scale <= 1.005) {
+        st.style.transform = '';
+        vp.classList.remove('sedang-zoom');
+      } else {
+        st.style.transform = 'translate3d(' + z.tx.toFixed(1) + 'px,' + z.ty.toFixed(1) + 'px,0) scale(' + z.scale.toFixed(3) + ')';
+        vp.classList.add('sedang-zoom');
+      }
+      if (lbl) lbl.textContent = Math.round(z.scale * 100) + '%';
+    }
+
+    window.ubahSkalaDenah = function (delta) {
+      const vp = document.getElementById('denah-map-viewport');
+      if (!vp) return;
+      const oldS = denahZoomState.scale || 1;
+      const newS = Math.min(4.5, Math.max(1, Number((oldS + delta).toFixed(2))));
+      const cx = (vp.clientWidth || 300) / 2;
+      const cy = (vp.clientHeight || 400) / 2;
+      const px = (cx - denahZoomState.tx) / oldS;
+      const py = (cy - denahZoomState.ty) / oldS;
+      denahZoomState = batasiGeserDenah(newS, cx - px * newS, cy - py * newS);
+      terapkanTransformDenah();
+    };
+
+    window.resetSkalaDenah = function () {
+      denahZoomState = { scale: 1, tx: 0, ty: 0 };
+      terapkanTransformDenah();
+    };
+
+    function pasangZoomInteraktifDenah() {
+      const vp = document.getElementById('denah-map-viewport');
+      if (!vp || !vp.addEventListener) return;
+      denahZoomState = { scale: 1, tx: 0, ty: 0 };
+
+      let modeSentuh = '';
+      let pinchDistAwal = 0;
+      let pinchSkalaAwal = 1;
+      let pinchTitikX = 0;
+      let pinchTitikY = 0;
+      let panAwalX = 0;
+      let panAwalY = 0;
+      let panTxAwal = 0;
+      let panTyAwal = 0;
+
+      function jarakDuaJari(t0, t1) {
+        return Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      }
+
+      vp.addEventListener('touchstart', function (e) {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          modeSentuh = 'pinch';
+          const rect = vp.getBoundingClientRect();
+          const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+          const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
+          pinchDistAwal = Math.max(10, jarakDuaJari(e.touches[0], e.touches[1]));
+          pinchSkalaAwal = denahZoomState.scale || 1;
+          pinchTitikX = (midX - denahZoomState.tx) / pinchSkalaAwal;
+          pinchTitikY = (midY - denahZoomState.ty) / pinchSkalaAwal;
+          denahAbaiKlikSampai = Date.now() + 350;
+        } else if (e.touches.length === 1 && denahZoomState.scale > 1.01) {
+          modeSentuh = 'pan';
+          panAwalX = e.touches[0].clientX;
+          panAwalY = e.touches[0].clientY;
+          panTxAwal = denahZoomState.tx;
+          panTyAwal = denahZoomState.ty;
+        } else {
+          modeSentuh = '';
+        }
+      }, { passive: false });
+
+      vp.addEventListener('touchmove', function (e) {
+        if (e.touches.length === 2 && modeSentuh === 'pinch') {
+          e.preventDefault();
+          const rect = vp.getBoundingClientRect();
+          const curMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+          const curMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
+          const curDist = Math.max(10, jarakDuaJari(e.touches[0], e.touches[1]));
+          const newScale = Math.min(4.5, Math.max(1, pinchSkalaAwal * (curDist / pinchDistAwal)));
+          denahZoomState.scale = newScale;
+          denahZoomState.tx = curMidX - pinchTitikX * newScale;
+          denahZoomState.ty = curMidY - pinchTitikY * newScale;
+          denahAbaiKlikSampai = Date.now() + 350;
+          terapkanTransformDenah();
+        } else if (e.touches.length === 1 && modeSentuh === 'pan' && denahZoomState.scale > 1.01) {
+          const dx = e.touches[0].clientX - panAwalX;
+          const dy = e.touches[0].clientY - panAwalY;
+          if (Math.hypot(dx, dy) > 7) {
+            denahAbaiKlikSampai = Date.now() + 320;
+          }
+          e.preventDefault();
+          denahZoomState.tx = panTxAwal + dx;
+          denahZoomState.ty = panTyAwal + dy;
+          terapkanTransformDenah();
+        }
+      }, { passive: false });
+
+      vp.addEventListener('touchend', function (e) {
+        if (e.touches.length === 0) {
+          modeSentuh = '';
+        } else if (e.touches.length === 1 && denahZoomState.scale > 1.01) {
+          modeSentuh = 'pan';
+          panAwalX = e.touches[0].clientX;
+          panAwalY = e.touches[0].clientY;
+          panTxAwal = denahZoomState.tx;
+          panTyAwal = denahZoomState.ty;
+        }
+      });
+
+      // Dukungan drag mouse di laptop/desktop ketika peta sedang di-zoom
+      let mouseDrag = false;
+      vp.addEventListener('mousedown', function (e) {
+        if (denahZoomState.scale <= 1.01 || e.button !== 0) return;
+        if (e.target && e.target.closest && e.target.closest('.denah-zoom-controls')) return;
+        mouseDrag = true;
+        panAwalX = e.clientX;
+        panAwalY = e.clientY;
+        panTxAwal = denahZoomState.tx;
+        panTyAwal = denahZoomState.ty;
+      });
+      vp.addEventListener('mousemove', function (e) {
+        if (!mouseDrag) return;
+        const dx = e.clientX - panAwalX;
+        const dy = e.clientY - panAwalY;
+        if (Math.hypot(dx, dy) > 6) {
+          denahAbaiKlikSampai = Date.now() + 250;
+        }
+        denahZoomState.tx = panTxAwal + dx;
+        denahZoomState.ty = panTyAwal + dy;
+        terapkanTransformDenah();
+      });
+      vp.addEventListener('mouseup', function () { mouseDrag = false; });
+      vp.addEventListener('mouseleave', function () { mouseDrag = false; });
+    }
+
     window.klikHotspotDenah = function (blok, no) {
+      if (Date.now() < denahAbaiKlikSampai) return;
       sorotHotspotDenah(blok, no);
       const inp = document.getElementById('denah-cari-input');
       if (inp) inp.value = blok + '.' + no;
@@ -938,15 +1167,24 @@
         '<div id="denah-saran-list" class="denah-saran-list"></div>' +
         '<div class="denah-search-hint"><strong>Tip Interaktif:</strong> Ketuk/klik langsung kotak <strong>nomor rumah pada denah</strong> di bawah atau ketik kode seperti <code>E1.1</code> untuk melihat data anggota keluarga.</div>' +
         '</form>' +
-        '<div class="denah-map-wrap">' +
-        '<img src="' + esc(denahUrl) + '" alt="Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23">' +
+        '<div class="denah-map-viewport" id="denah-map-viewport">' +
+        '<div class="denah-zoom-controls">' +
+        '<button type="button" class="denah-zoom-btn" onclick="ubahSkalaDenah(0.65)" title="Perbesar denah">+</button>' +
+        '<button type="button" class="denah-zoom-btn" onclick="ubahSkalaDenah(-0.65)" title="Perkecil denah">&minus;</button>' +
+        '<button type="button" class="denah-zoom-btn denah-zoom-reset" id="denah-zoom-label" onclick="resetSkalaDenah()" title="Reset ukuran denah">100%</button>' +
+        '</div>' +
+        '<div class="denah-map-stage" id="denah-map-stage">' +
+        '<img src="' + esc(denahUrl) + '" alt="Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23" draggable="false">' +
         hotspotHtml +
         '</div>' +
+        '</div>' +
         '<div style="margin-top:10px;display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--abu-muted);">' +
-        '<span>Ketuk nomor rumah pada peta untuk info warga, atau gunakan tombol:</span>' +
-        '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')">Perbesar Gambar Penuh</button>' +
+        '<span>Cubit 2 jari pada peta (atau tombol + / &minus;) lalu ketuk nomor rumah.</span>' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')">Layar Penuh</button>' +
         '</div>' +
         '</div>';
+
+      pasangZoomInteraktifDenah();
 
       // Muat data warga di latar belakang agar klik pertama langsung instan
       pastikanDataWargaDenah().catch(function () {});
@@ -1905,44 +2143,46 @@
         totalAnggota += anggota.length;
 
         const headerInfo =
-          '<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;margin-bottom:10px;' + (idxKk > 0 ? 'margin-top:14px;' : '') + '">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
-          '<div style="font-weight:700;font-size:14px;color:#111827;">' + esc(labelRumah) + ' — ' + esc(namaKkTampil) + '</div>' +
+          '<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin-bottom:8px;' + (idxKk > 0 ? 'margin-top:10px;' : '') + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
+          '<div style="font-weight:700;font-size:13px;color:#111827;line-height:1.3;">' + esc(labelRumah) + ' — ' + esc(namaKkTampil) + '</div>' +
           (kosong
-            ? '<span class="badge badge-yellow">Rumah Kosong</span>'
-            : (kk.perangkatRt ? '<span class="badge badge-blue">Perangkat RT</span>' : '')) +
+            ? '<span class="badge badge-yellow" style="font-size:10.5px;padding:2px 7px;">Rumah Kosong</span>'
+            : (kk.perangkatRt ? '<span class="badge badge-blue" style="font-size:10.5px;padding:2px 7px;">Perangkat RT</span>' : '')) +
           '</div>' +
-          '<div style="font-size:12px;color:#4b5563;margin-top:2px;">' + esc(kk.alamat || 'Rindang Garden') + (kk.rt || kk.rw ? (' &bull; RT ' + esc(Number(kk.rt || 4)) + '/RW ' + esc(kk.rw || 23)) : '') + '</div>' +
-          (!d.modePublik && !kosong && kk.noKk ? ('<div style="font-size:12px;color:#14532d;margin-top:4px;font-weight:600;">No KK: ' + esc(kk.noKk) + '</div>') : '') +
+          '<div style="font-size:11.5px;color:#4b5563;margin-top:2px;">' + esc(kk.alamat || 'Rindang Garden') + (kk.rt || kk.rw ? (' &bull; RT ' + esc(Number(kk.rt || 4)) + '/RW ' + esc(kk.rw || 23)) : '') + '</div>' +
+          (!d.modePublik && !kosong && kk.noKk ? ('<div style="font-size:11.5px;color:#14532d;margin-top:3px;font-weight:600;">No KK: ' + esc(kk.noKk) + '</div>') : '') +
           '</div>';
 
         const listHtml = kosong
-          ? '<div style="color:#6b7280;font-size:13px;padding:8px 10px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;">Rumah ini berstatus <strong>Rumah Kosong</strong> (belum berpenghuni).</div>'
+          ? '<div style="color:#6b7280;font-size:12px;padding:7px 9px;background:#fffbeb;border:1px solid #fde68a;border-radius:7px;">Rumah ini berstatus <strong>Rumah Kosong</strong> (belum berpenghuni).</div>'
           : (anggota.length
             ? anggota.map(function (a, i) {
-              return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:6px;background:#fff;">' +
-                '<div>' +
-                '<div style="font-weight:600;font-size:13.5px;color:#111827;">' + (i + 1) + '. ' + esc(a.nama) + '</div>' +
+              return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 9px;border:1px solid #e5e7eb;border-radius:7px;margin-bottom:5px;background:#fff;">' +
+                '<div style="min-width:0;">' +
+                '<div style="font-weight:600;font-size:12.5px;color:#111827;line-height:1.3;">' + (i + 1) + '. ' + esc(a.nama) + '</div>' +
                 (!d.modePublik
-                  ? ('<div style="font-size:12px;color:#4b5563;margin-top:2px;">NIK: ' + esc(a.nik || '-') +
+                  ? ('<div style="font-size:11px;color:#4b5563;margin-top:1px;">NIK: ' + esc(a.nik || '-') +
                     (a.jenisKelamin ? (' &bull; ' + esc(a.jenisKelamin)) : '') +
                     (a.usia !== null && a.usia !== undefined ? (' &bull; ' + a.usia + ' th') : '') +
                     (a.noWa ? (' &bull; WA: ' + esc(a.noWa)) : '') + '</div>')
                   : '') +
                 '</div>' +
-                '<span class="badge badge-green">' + esc(a.hubunganKeluarga || 'Anggota') + '</span>' +
+                '<span class="badge badge-green" style="font-size:10.5px;padding:2px 7px;flex-shrink:0;">' + esc(a.hubunganKeluarga || 'Anggota') + '</span>' +
                 '</div>';
             }).join('')
-            : '<div style="color:#6b7280;font-size:13px;padding:8px 0;">Belum ada daftar anggota keluarga tercatat untuk kepala keluarga ini.</div>');
+            : '<div style="color:#6b7280;font-size:12px;padding:6px 0;">Belum ada daftar anggota keluarga tercatat.</div>');
 
         return headerInfo + listHtml;
       }).join('');
+
+      const tombolTutup = '<button type="button" class="btn btn-secondary btn-sm" style="width:100%;margin-top:8px;justify-content:center;" onclick="tutupModal()">Tutup</button>';
 
       const judulModal = (daftarKk.length === 1 && daftarKk[0].statusAktif === 'Rumah Kosong')
         ? 'Informasi Rumah (Rumah Kosong)'
         : ('Anggota Keluarga (' + totalAnggota + ' Orang)');
 
-      bukaModal(judulModal, htmlBlokList);
+      bukaModal(judulModal, htmlBlokList + tombolTutup, { kompak: true });
     }
 
     window.bukaDetailAnggotaKeluarga = function (idKk) {

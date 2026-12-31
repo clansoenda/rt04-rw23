@@ -564,6 +564,24 @@
     padding: 20px;
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
   }
+  .modal-box.modal-kompak {
+    width: min(88vw, 340px);
+    max-width: 340px;
+    max-height: 76vh;
+    padding: 12px 14px;
+    border-radius: 12px;
+  }
+  .modal-box.modal-kompak .modal-header {
+    margin-bottom: 9px;
+    padding-bottom: 7px;
+  }
+  .modal-box.modal-kompak .modal-header h3 {
+    font-size: 14px;
+  }
+  .modal-box.modal-kompak .modal-close {
+    font-size: 19px;
+    line-height: 1;
+  }
   .modal-header {
     display: flex;
     align-items: center;
@@ -673,21 +691,78 @@
     background: #14532d;
     color: #ffffff;
   }
-  .denah-map-wrap {
+  .denah-map-viewport {
     position: relative;
     width: 100%;
     display: block;
     border-radius: 10px;
     overflow: hidden;
     border: 1px solid var(--abu-garis);
+    background: #f5f2e9;
     user-select: none;
     -webkit-user-select: none;
+    touch-action: pan-y;
   }
-  .denah-map-wrap img {
+  .denah-map-viewport.sedang-zoom {
+    touch-action: none;
+    cursor: grab;
+  }
+  .denah-map-viewport.sedang-zoom:active {
+    cursor: grabbing;
+  }
+  .denah-map-stage {
+    position: relative;
+    width: 100%;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+  .denah-map-stage img {
     width: 100%;
     height: auto;
     display: block;
     margin: 0;
+    pointer-events: none;
+  }
+  .denah-zoom-controls {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 8;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid rgba(20, 83, 45, 0.22);
+    border-radius: 999px;
+    padding: 3px 5px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  }
+  .denah-zoom-btn {
+    border: none;
+    background: #f0fdf4;
+    color: #14532d;
+    font-weight: 700;
+    font-size: 15px;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    line-height: 1;
+    padding: 0;
+  }
+  .denah-zoom-btn:hover,
+  .denah-zoom-btn:active {
+    background: #14532d;
+    color: #ffffff;
+  }
+  .denah-zoom-btn.denah-zoom-reset {
+    width: auto;
+    padding: 0 8px;
+    font-size: 11px;
+    font-weight: 700;
   }
   .denah-hotspot {
     position: absolute;
