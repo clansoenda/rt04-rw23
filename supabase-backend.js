@@ -2544,6 +2544,44 @@
     },
 
     // ============================================================
+    // AKSES CCTV LINGKUNGAN (TERPROTEKSI KHUSUS PENGURUS / ADMIN)
+    // ============================================================
+    'cctv.ambil': async function () {
+      const user = await wajibPengurus();
+      const p = await bacaPengaturanMap();
+      return {
+        nama: p.cctv_nama || 'cctv rt04',
+        merk: p.cctv_merk || 'Hikvision',
+        aplikasi: p.cctv_aplikasi || 'DMSS',
+        nomorSeri: p.cctv_sn || '',
+        username: p.cctv_user || 'admin',
+        password: p.cctv_pass || '',
+        streamUrl: p.cctv_stream_url || '',
+        catatan: p.cctv_catatan || 'Pantauan Keamanan Lingkungan RT 04 / RW 23 Rindang Garden',
+        bolehEdit: ['Administrator', 'Ketua RW', 'Ketua RT'].indexOf(user.peran) > -1
+      };
+    },
+
+    'cctv.simpan': async function (data) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT']);
+      const patch = {
+        cctv_nama: String((data && data.nama) || 'cctv rt04').trim(),
+        cctv_merk: String((data && data.merk) || 'Hikvision').trim(),
+        cctv_aplikasi: String((data && data.aplikasi) || 'DMSS').trim(),
+        cctv_sn: String((data && data.nomorSeri) || '').trim(),
+        cctv_user: String((data && data.username) || 'admin').trim(),
+        cctv_stream_url: String((data && data.streamUrl) || '').trim(),
+        cctv_catatan: String((data && data.catatan) || '').trim()
+      };
+      if (data && typeof data.password === 'string' && data.password.trim() !== '') {
+        patch.cctv_pass = data.password.trim();
+      }
+      await simpanPengaturanMap(patch, user.nama);
+      await catatLog(user, 'UBAH_CCTV', 'CCTV', 'SISTEM', 'Memperbarui konfigurasi akses CCTV lingkungan');
+      return { ok: true };
+    },
+
+    // ============================================================
     // MIGRASI 1-KLIK SELURUH DATA GOOGLE SHEETS -> SUPABASE
     // (Bekerja langsung dengan GAS live tanpa harus deploy GAS dulu!)
     // ============================================================

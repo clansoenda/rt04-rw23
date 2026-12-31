@@ -32,6 +32,7 @@
       surat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
       informasi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
       photo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
+      cctv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7h4a2 2 0 0 1 2 2v3.5a2 2 0 0 1-2 2h-3l-2.5 2.5H6a3 3 0 0 1-3-3V9a2 2 0 0 1 2-2h11z"/><circle cx="10" cy="11.5" r="2.5"/><path d="M3 18h5l2-2"/></svg>',
       pengaduan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
       inventaris: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
       pengaturan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
@@ -358,6 +359,7 @@
       menu.push({ id: 'informasi', label: 'Pengumuman & Agenda', icon: ICONS.informasi });
       // Modul Surat Pengantar, Pengaduan, dan Inventaris dinonaktifkan sementara untuk semua peran
       if (!publikAtauWarga) {
+        menu.push({ id: 'cctv', label: 'CCTV Lingkungan', icon: ICONS.cctv });
         menu.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
       }
       return menu;
@@ -432,6 +434,7 @@
       setorrw: 'header-kas.jpg',
       dashboard: 'header-kas.jpg',
       photo: 'header-photo.jpg',
+      cctv: 'header-cctv.jpg',
       pengaturan: 'header-pengaturan.jpg',
       whatsapp: 'header-pengaturan.jpg'
     };
@@ -458,7 +461,8 @@
         { id: 'iuran', label: 'Iuran & QRIS', icon: ICONS.iuran },
         { id: 'informasi', label: 'Informasi', icon: ICONS.informasi },
         { id: 'kas', label: 'Kas RT/RW', icon: ICONS.kas },
-        { id: 'photo', label: 'Photo', icon: ICONS.photo }
+        { id: 'photo', label: 'Photo', icon: ICONS.photo },
+        { id: 'cctv', label: 'CCTV', icon: ICONS.cctv }
       ];
       if (adalahAdmin) {
         daftar.push({ id: 'whatsapp', label: 'Pengingat WA', icon: ICONS.whatsapp });
@@ -518,7 +522,7 @@
       bannerWrap.style.display = 'block';
     }
 
-    const RUTE_TERPROTEKSI_PENGURUS = ['pengaturan', 'whatsapp', 'setorrw'];
+    const RUTE_TERPROTEKSI_PENGURUS = ['pengaturan', 'whatsapp', 'setorrw', 'cctv'];
     let ruteTujuanSetelahLogin = '';
 
     window.bukaHalaman = function (idMenu, dariPopState) {
@@ -559,6 +563,7 @@
         case 'beranda': muatBeranda(); break;
         case 'denah': muatDenah(); break;
         case 'photo': muatGaleriFoto(); break;
+        case 'cctv': muatCctv(); break;
         case 'dashboard': muatDashboard(); break;
         case 'warga': muatWarga(); break;
         case 'iuran': muatIuran(); break;
@@ -645,9 +650,13 @@
         '<div class="dhero-icon portal-tile-rose">' + ICONS.photo + '</div>' +
         '<div class="dhero-card-text"><strong>Galeri Photo</strong><span>Album dokumentasi kegiatan &amp; kebersamaan warga</span></div>' +
         '</button>' +
-        '<button type="button" class="dhero-card dhero-card-wide" onclick="' + aksiPengaturan + '">' +
+        '<button type="button" class="dhero-card" onclick="bukaHalaman(\'cctv\')">' +
+        '<div class="dhero-icon portal-tile-teal">' + ICONS.cctv + '</div>' +
+        '<div class="dhero-card-text"><strong>CCTV Lingkungan</strong><span>Pantauan kamera keamanan Hikvision via aplikasi DMSS</span></div>' +
+        '</button>' +
+        '<button type="button" class="dhero-card" onclick="' + aksiPengaturan + '">' +
         '<div class="dhero-icon portal-tile-navy">' + ICONS.pengaturan + '</div>' +
-        '<div class="dhero-card-text"><strong>' + (adalahAdmin ? 'Pengaturan Sistem &amp; Wilayah' : 'Pengaturan / Masuk Pengurus') + '</strong><span>' + (adalahAdmin ? 'Kelola identitas wilayah, QRIS resmi, akun pengurus &amp; cadangan data' : 'Khusus Administrator, Ketua RT/RW, Sekretaris &amp; Bendahara') + '</span></div>' +
+        '<div class="dhero-card-text"><strong>' + (adalahAdmin ? 'Pengaturan Sistem &amp; Wilayah' : 'Pengaturan / Masuk Pengurus') + '</strong><span>' + (adalahAdmin ? 'Kelola identitas wilayah, QRIS resmi &amp; akun pengurus' : 'Khusus Administrator, Ketua RT/RW, Sekretaris &amp; Bendahara') + '</span></div>' +
         '</button>' +
         '</div>' +
         desktopAdminBar +
@@ -671,9 +680,10 @@
         '<button type="button" class="portal-tile portal-tile-purple" onclick="bukaHalaman(\'iuran\')">' + ICONS.iuran + '<span class="portal-tile-lbl">Iuran &amp; QRIS</span></button>' +
         '<button type="button" class="portal-tile portal-tile-orange" onclick="bukaHalaman(\'informasi\')">' + ICONS.informasi + '<span class="portal-tile-lbl">Informasi</span></button>' +
         '</div>' +
-        '<div class="portal-menu-row-3">' +
+        '<div class="portal-menu-row-4">' +
         '<button type="button" class="portal-tile portal-tile-cyan" onclick="bukaHalaman(\'kas\')">' + ICONS.kas + '<span class="portal-tile-lbl">Kas RT/RW</span></button>' +
         '<button type="button" class="portal-tile portal-tile-rose" onclick="bukaHalaman(\'photo\')">' + ICONS.photo + '<span class="portal-tile-lbl">Photo</span></button>' +
+        '<button type="button" class="portal-tile portal-tile-teal" onclick="bukaHalaman(\'cctv\')">' + ICONS.cctv + '<span class="portal-tile-lbl">CCTV</span></button>' +
         '<button type="button" class="portal-tile portal-tile-navy" onclick="' + aksiPengaturan + '">' + ICONS.pengaturan + '<span class="portal-tile-lbl">Pengaturan</span></button>' +
         '</div>' +
         '</div>' +
@@ -1184,6 +1194,238 @@
 
       // Muat data warga di latar belakang agar klik pertama langsung instan
       pastikanDataWargaDenah().catch(function () { });
+    }
+
+    // ============================================================
+    // AKSES CCTV LINGKUNGAN RT 04 / RW 23 (HIKVISION via DMSS)
+    // ============================================================
+    var cctvSandiTerlihat = false;
+
+    window.salinTeksCctv = function (kunciField, label) {
+      const d = STATE.cache.cctv || {};
+      let teks = '';
+      if (kunciField === 'semua') {
+        teks =
+          'CCTV ' + (STATE.identitas.namaRt || 'RT 04') + ' / ' + (STATE.identitas.namaRw || 'RW 23') + ' (' + (d.merk || 'Hikvision') + ' - ' + (d.aplikasi || 'DMSS') + ')\n' +
+          'Nomor Seri: ' + (d.nomorSeri || '-') + '\n' +
+          'Nama: ' + (d.nama || '-') + '\n' +
+          'Nama Pengguna: ' + (d.username || '-') + '\n' +
+          'Kata Sandi Perangkat: ' + (d.password || '-');
+      } else {
+        teks = String(d[kunciField] || '');
+      }
+      if (!teks) {
+        toast('Data ' + (label || '') + ' kosong.', 'info');
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(teks).then(function () {
+          toast((label || 'Data') + ' disalin.');
+        }).catch(function () {
+          salinTeksFallbackCctv(teks, label);
+        });
+      } else {
+        salinTeksFallbackCctv(teks, label);
+      }
+    };
+
+    function salinTeksFallbackCctv(teks, label) {
+      const ta = document.createElement('textarea');
+      ta.value = teks;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast((label || 'Data') + ' disalin.'); } catch (e) { }
+      document.body.removeChild(ta);
+    }
+
+    window.toggleSandiCctv = function () {
+      cctvSandiTerlihat = !cctvSandiTerlihat;
+      const elVal = document.getElementById('cctv-pass-val');
+      const elBtn = document.getElementById('cctv-pass-toggle');
+      const d = STATE.cache.cctv || {};
+      if (elVal) {
+        elVal.textContent = cctvSandiTerlihat ? (d.password || '-') : '••••••••••••••';
+      }
+      if (elBtn) {
+        elBtn.textContent = cctvSandiTerlihat ? 'Sembunyikan' : 'Lihat';
+      }
+    };
+
+    window.bukaAplikasiDmss = function () {
+      const ua = String((navigator && navigator.userAgent) || '').toLowerCase();
+      const playUrl = 'https://play.google.com/store/apps/details?id=com.mm.android.DMSS';
+      const appStoreUrl = 'https://apps.apple.com/id/app/dmss/id1493268678';
+      if (ua.indexOf('android') > -1) {
+        // Buka langsung aplikasi DMSS yang terpasang di Android; jika belum terpasang arahkan ke Play Store
+        window.location.href = 'intent://#Intent;package=com.mm.android.DMSS;S.browser_fallback_url=' + encodeURIComponent(playUrl) + ';end';
+        return;
+      }
+      if (/iphone|ipad|ipod/.test(ua)) {
+        const t0 = Date.now();
+        window.location.href = 'dmss://';
+        setTimeout(function () {
+          if (Date.now() - t0 < 1800) {
+            window.open(appStoreUrl, '_blank', 'noopener');
+          }
+        }, 1200);
+        return;
+      }
+      // Di Laptop / Desktop: tampilkan pilihan unduh DMSS Mobile / SmartPSS Lite
+      window.open(playUrl, '_blank', 'noopener');
+    };
+
+    window.bukaModalEditCctv = function () {
+      const d = STATE.cache.cctv || {};
+      const html =
+        '<form onsubmit="simpanKonfigurasiCctv(event)">' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Merk Kamera / DVR</label><input type="text" id="f-cctv-merk" value="' + esc(d.merk || 'Hikvision') + '" required></div>' +
+        '<div class="form-group"><label>Aplikasi Pemantau</label><input type="text" id="f-cctv-app" value="' + esc(d.aplikasi || 'DMSS') + '" required></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Nomor Seri (SN P2P)</label><input type="text" id="f-cctv-sn" value="' + esc(d.nomorSeri || '') + '" required></div>' +
+        '<div class="form-group"><label>Nama Perangkat</label><input type="text" id="f-cctv-nama" value="' + esc(d.nama || 'cctv rt04') + '" required></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>Nama Pengguna</label><input type="text" id="f-cctv-user" value="' + esc(d.username || 'admin') + '" required></div>' +
+        '<div class="form-group"><label>Kata Sandi Perangkat</label><input type="text" id="f-cctv-pass" value="' + esc(d.password || '') + '" placeholder="Isi kata sandi perangkat" required></div>' +
+        '</div>' +
+        '<div class="form-group"><label>URL Live Stream Web (Opsional — HLS .m3u8 / Embed Web)</label><input type="url" id="f-cctv-stream" value="' + esc(d.streamUrl || '') + '" placeholder="Kosongkan jika hanya diakses lewat aplikasi DMSS"></div>' +
+        '<div class="form-group"><label>Catatan Lokasi / Keterangan</label><input type="text" id="f-cctv-catatan" value="' + esc(d.catatan || '') + '"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block" id="btn-simpan-cctv">Simpan Pengaturan CCTV</button>' +
+        '</form>';
+      bukaModal('Pengaturan Akses CCTV', html);
+    };
+
+    window.simpanKonfigurasiCctv = function (e) {
+      e.preventDefault();
+      const btn = document.getElementById('btn-simpan-cctv');
+      if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+      api('cctv.simpan', {
+        merk: document.getElementById('f-cctv-merk').value,
+        aplikasi: document.getElementById('f-cctv-app').value,
+        nomorSeri: document.getElementById('f-cctv-sn').value,
+        nama: document.getElementById('f-cctv-nama').value,
+        username: document.getElementById('f-cctv-user').value,
+        password: document.getElementById('f-cctv-pass').value,
+        streamUrl: document.getElementById('f-cctv-stream').value,
+        catatan: document.getElementById('f-cctv-catatan').value
+      }).then(function () {
+        tutupModal();
+        toast('Konfigurasi CCTV berhasil diperbarui.');
+        muatCctv();
+      }).catch(function (err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Simpan Pengaturan CCTV'; }
+        toast(err.message || 'Gagal menyimpan pengaturan CCTV.', 'error');
+      });
+    };
+
+    function muatCctv() {
+      cctvSandiTerlihat = false;
+      document.getElementById('page-title').textContent = 'CCTV Lingkungan';
+      document.getElementById('page-subtitle').textContent = 'Pantauan kamera keamanan lingkungan (Khusus Pengurus)';
+      document.getElementById('topbar-actions').innerHTML = '';
+
+      api('cctv.ambil', {}).then(function (d) {
+        STATE.cache.cctv = d;
+        if (d.bolehEdit) {
+          document.getElementById('topbar-actions').innerHTML =
+            '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaModalEditCctv()">Ubah Pengaturan</button>';
+        }
+
+        let streamHtml = '';
+        if (d.streamUrl) {
+          const isVideo = /\.m3u8(\?|$)|\.mp4(\?|$)/i.test(d.streamUrl);
+          streamHtml =
+            '<div class="cctv-card">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
+            '<strong style="font-size:14px;color:#111827;">Live Pantauan Web</strong>' +
+            '<span class="badge badge-green">Online</span>' +
+            '</div>' +
+            '<div class="cctv-stream-frame">' +
+            (isVideo
+              ? '<video src="' + esc(d.streamUrl) + '" controls autoplay muted playsinline></video>'
+              : '<iframe src="' + esc(d.streamUrl) + '" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>') +
+            '</div>' +
+            '</div>';
+        }
+
+        const html =
+          '<div class="cctv-shell">' +
+          streamHtml +
+          '<div class="cctv-card">' +
+          '<div class="cctv-top-meta">' +
+          '<div class="cctv-brand-wrap">' +
+          '<div class="cctv-brand-icon">' + ICONS.cctv + '</div>' +
+          '<div>' +
+          '<div style="font-weight:700;font-size:15px;color:#111827;">' + esc(d.merk || 'Hikvision') + ' &bull; Aplikasi ' + esc(d.aplikasi || 'DMSS') + '</div>' +
+          '<div style="font-size:12px;color:#6b7280;">' + esc(d.catatan || 'Pantauan Keamanan RT 04 / RW 23') + '</div>' +
+          '</div>' +
+          '</div>' +
+          '<span class="badge badge-green">Terproteksi Pengurus</span>' +
+          '</div>' +
+
+          '<div class="cctv-cred-row">' +
+          '<span class="cctv-cred-lbl">Nomor Seri</span>' +
+          '<div class="cctv-cred-val-wrap">' +
+          '<span class="cctv-cred-val">' + esc(d.nomorSeri || '-') + '</span>' +
+          '<button type="button" class="cctv-mini-btn" onclick="salinTeksCctv(\'nomorSeri\', \'Nomor Seri\')">Salin</button>' +
+          '</div>' +
+          '</div>' +
+
+          '<div class="cctv-cred-row">' +
+          '<span class="cctv-cred-lbl">Nama</span>' +
+          '<div class="cctv-cred-val-wrap">' +
+          '<span class="cctv-cred-val">' + esc(d.nama || '-') + '</span>' +
+          '<button type="button" class="cctv-mini-btn" onclick="salinTeksCctv(\'nama\', \'Nama CCTV\')">Salin</button>' +
+          '</div>' +
+          '</div>' +
+
+          '<div class="cctv-cred-row">' +
+          '<span class="cctv-cred-lbl">Nama Pengguna</span>' +
+          '<div class="cctv-cred-val-wrap">' +
+          '<span class="cctv-cred-val">' + esc(d.username || '-') + '</span>' +
+          '<button type="button" class="cctv-mini-btn" onclick="salinTeksCctv(\'username\', \'Nama Pengguna\')">Salin</button>' +
+          '</div>' +
+          '</div>' +
+
+          '<div class="cctv-cred-row">' +
+          '<span class="cctv-cred-lbl">Kata Sandi Perangkat</span>' +
+          '<div class="cctv-cred-val-wrap">' +
+          '<span class="cctv-cred-val" id="cctv-pass-val">••••••••••••••</span>' +
+          '<div style="display:flex;gap:5px;flex-shrink:0;">' +
+          '<button type="button" class="cctv-mini-btn" id="cctv-pass-toggle" onclick="toggleSandiCctv()">Lihat</button>' +
+          '<button type="button" class="cctv-mini-btn" onclick="salinTeksCctv(\'password\', \'Kata Sandi CCTV\')">Salin</button>' +
+          '</div>' +
+          '</div>' +
+          '</div>' +
+
+          '<div class="cctv-actions-grid">' +
+          '<button type="button" class="btn btn-primary" style="justify-content:center;" onclick="bukaAplikasiDmss()">' + ICONS.cctv + '<span>Buka Aplikasi DMSS</span></button>' +
+          '<button type="button" class="btn btn-secondary" style="justify-content:center;" onclick="salinTeksCctv(\'semua\', \'Semua data akses CCTV\')">Salin Semua Data</button>' +
+          '</div>' +
+          '<div style="margin-top:10px;display:flex;justify-content:center;gap:14px;flex-wrap:wrap;font-size:12px;">' +
+          '<a href="https://play.google.com/store/apps/details?id=com.mm.android.DMSS" target="_blank" rel="noopener" style="color:#15803d;font-weight:600;text-decoration:none;">Unduh DMSS (Android Play Store) &rarr;</a>' +
+          '<a href="https://apps.apple.com/id/app/dmss/id1493268678" target="_blank" rel="noopener" style="color:#15803d;font-weight:600;text-decoration:none;">Unduh DMSS (iPhone App Store) &rarr;</a>' +
+          '</div>' +
+          '</div>' +
+
+          '<div class="cctv-card">' +
+          '<div style="font-weight:700;font-size:13.5px;color:#111827;margin-bottom:6px;">Cara Buka Cepat di Aplikasi DMSS (1 Kali Saja)</div>' +
+          '<ol class="cctv-steps">' +
+          '<li>Buka aplikasi <strong>DMSS</strong> di HP, ketuk ikon <strong>(+)</strong> di kanan atas, lalu pilih <strong>SN/Pindai</strong> &rarr; <strong>Masukkan SN Secara Manual</strong>.</li>' +
+          '<li>Tempel <strong>Nomor Seri</strong> di atas, pilih tipe perangkat <strong>DVR / XVR / NVR</strong>, lalu ketuk <strong>Berikutnya</strong>.</li>' +
+          '<li>Isi <strong>Nama</strong> (<code>' + esc(d.nama || 'cctv rt04') + '</code>), <strong>Nama Pengguna</strong> (<code>' + esc(d.username || 'admin') + '</code>), dan <strong>Kata Sandi Perangkat</strong> lalu ketuk <strong>Simpan</strong>.</li>' +
+          '</ol>' +
+          '</div>' +
+          '</div>';
+
+        document.getElementById('main-content').innerHTML = html;
+      }).catch(function (err) {
+        toast(err.message || 'Gagal memuat akses CCTV.', 'error');
+      });
     }
 
     // ============================================================
