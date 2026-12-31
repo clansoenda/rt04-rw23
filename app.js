@@ -536,6 +536,7 @@
       }
       STATE.menuAktif = idMenu;
       document.body.classList.toggle('mode-beranda-penuh', idMenu === 'beranda');
+      document.body.classList.toggle('halaman-denah', idMenu === 'denah');
       renderDesktopTopnav(idMenu);
       terapkanHeaderMenu(idMenu);
       var backWrap = document.getElementById('floating-back-wrap');
@@ -1136,16 +1137,16 @@
 
     function muatDenah() {
       document.getElementById('page-title').textContent = 'Denah Lokasi';
-      document.getElementById('page-subtitle').textContent = 'Perumahan Rindang Garden RT 04 / RW 23';
+      document.getElementById('page-subtitle').textContent = 'Ketuk nomor rumah di peta untuk lihat warga';
 
       const denahUrl = window.GAS_API_URL
-        ? './denah-rt04.jpg?v=37'
-        : 'https://clansoenda.github.io/rt04-rw23/denah-rt04.jpg?v=37';
+        ? './denah-rt04.jpg?v=39'
+        : 'https://clansoenda.github.io/rt04-rw23/denah-rt04.jpg?v=39';
 
       document.getElementById('topbar-actions').innerHTML =
-        '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Kembali</button>' +
-        '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')">Perbesar / Zoom</button>' +
-        '<a href="' + esc(denahUrl) + '" download="Denah-RT04-RW23.jpg" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none;">Unduh Denah</a>';
+        '<a href="' + esc(denahUrl) + '" download="Denah-RT04-RW23.jpg" target="_blank" rel="noopener" class="btn btn-primary btn-sm denah-btn-unduh">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>' +
+        '<span>Unduh</span></a>';
 
       const hotspotHtml = HOTSPOT_DENAH.map(function (h) {
         return '<button type="button" class="denah-hotspot" ' +
@@ -1157,14 +1158,14 @@
       }).join('');
 
       document.getElementById('main-content').innerHTML =
-        '<div class="card denah-card" style="max-width:780px;margin:0 auto;padding:12px;text-align:center;">' +
+        '<div class="card denah-card" style="max-width:780px;margin:0 auto;padding:10px 12px 12px;text-align:center;">' +
         '<form class="denah-search-box" onsubmit="submitCariRumahDenah(event)">' +
-        '<div class="denah-search-row">' +
-        '<input type="text" id="denah-cari-input" autocomplete="off" placeholder="Ketik nomor rumah / nama (misal: E1.1, D2.10, Sunarno)..." oninput="ketikCariDenah(this.value)">' +
-        '<button type="submit" class="btn btn-primary btn-sm" style="padding:10px 14px;flex-shrink:0;">Lihat Warga</button>' +
+        '<div class="denah-search-pill">' +
+        '<svg class="denah-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
+        '<input type="text" id="denah-cari-input" autocomplete="off" placeholder="Cari rumah / nama (cth: E1.1, Sunarno)..." oninput="ketikCariDenah(this.value)">' +
+        '<button type="submit" class="btn btn-primary btn-sm denah-search-submit">Cari</button>' +
         '</div>' +
         '<div id="denah-saran-list" class="denah-saran-list"></div>' +
-        '<div class="denah-search-hint"><strong>Tip Interaktif:</strong> Ketuk/klik langsung kotak <strong>nomor rumah pada denah</strong> di bawah atau ketik kode seperti <code>E1.1</code> untuk melihat data anggota keluarga.</div>' +
         '</form>' +
         '<div class="denah-map-viewport" id="denah-map-viewport">' +
         '<div class="denah-zoom-controls">' +
@@ -2130,7 +2131,6 @@
         const kosong = kk.statusAktif === 'Rumah Kosong';
         const labelRumah = (kk.blok ? ('Blok ' + kk.blok + ' • ') : '') + 'No. ' + (kk.noRumah || '-');
         const namaKkTampil = kosong ? 'Rumah Kosong' : (kk.kepalaKeluarga || '-');
-        const anggota = kosong
         const anggotaRaw = kosong
           ? []
           : (d.modePublik

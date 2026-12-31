@@ -630,38 +630,95 @@
   .zoomable-img { cursor: zoom-in; }
 
   /* Denah Interaktif (Klik Nomor Rumah & Pencarian Cepat) */
+  body.halaman-denah .topbar {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+  }
+  body.halaman-denah .topbar-left {
+    min-width: 0;
+    flex: 1;
+  }
+  body.halaman-denah .topbar-title-wrap {
+    min-width: 0;
+  }
+  body.halaman-denah .topbar-left h2 {
+    font-size: 15px;
+    margin: 0;
+    line-height: 1.2;
+  }
+  body.halaman-denah .topbar-left p {
+    font-size: 11.5px;
+    margin: 2px 0 0;
+    color: var(--abu-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body.halaman-denah .topbar-actions {
+    flex-shrink: 0;
+  }
+  .denah-btn-unduh {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px !important;
+    border-radius: 999px !important;
+    font-size: 12px !important;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .denah-btn-unduh svg {
+    width: 13.5px;
+    height: 13.5px;
+    flex-shrink: 0;
+  }
   .denah-search-box {
-    background: #f4f9f6;
-    border: 1px solid #cce3d4;
-    border-radius: 12px;
-    padding: 12px 14px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     text-align: left;
   }
-  .denah-search-row {
+  .denah-search-pill {
     display: flex;
-    gap: 8px;
     align-items: center;
+    gap: 6px;
+    background: #f8fafc;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 3px 4px 3px 12px;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
   }
-  .denah-search-row input {
+  .denah-search-pill:focus-within {
+    background: #ffffff;
+    border-color: #15803d;
+    box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.13);
+  }
+  .denah-search-icon {
+    width: 15px;
+    height: 15px;
+    color: #64748b;
+    flex-shrink: 0;
+  }
+  .denah-search-pill input {
     flex: 1;
     min-width: 0;
-    padding: 10px 12px;
-    border-radius: 9px;
-    border: 1px solid #b8d5c2;
-    font-size: 14px;
-    background: #ffffff;
+    border: none !important;
+    background: transparent !important;
+    padding: 6px 4px !important;
+    font-size: 13px;
+    color: #111827;
+    box-shadow: none !important;
   }
-  .denah-search-row input:focus {
+  .denah-search-pill input:focus {
     outline: none;
-    border-color: #15803d;
-    box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.15);
   }
-  .denah-search-hint {
-    font-size: 12px;
-    color: #374151;
-    margin-top: 7px;
-    line-height: 1.4;
+  .denah-search-submit {
+    border-radius: 999px !important;
+    padding: 7px 14px !important;
+    font-size: 12.5px !important;
+    font-weight: 600;
+    flex-shrink: 0;
   }
   .denah-saran-list {
     display: flex;

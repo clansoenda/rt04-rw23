@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rt04-rw23-pwa-v38';
+const CACHE_NAME = 'rt04-rw23-pwa-v39';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -6,7 +6,7 @@ const STATIC_ASSETS = [
   './supabase-backend.js',
   './app.js',
   './rt.jpeg',
-  './denah-rt04.jpg?v=37',
+  './denah-rt04.jpg?v=39',
   './header-denah.jpg',
   './header-warga.jpg',
   './header-iuran.jpg',
