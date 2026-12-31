@@ -710,13 +710,11 @@
 
     function bangunDaftarHotspotDenah() {
       const list = [];
-      // 18 kolom kavling hijau (Blok D1 & D2) terukur presisi dari denah-rt04.jpg
-      const greenCols = [
-        [12.08, 16.25], [16.75, 20.50], [21.00, 24.67], [25.25, 28.92], [29.42, 33.08], [33.67, 37.25],
-        [37.83, 41.58], [42.08, 45.75], [46.33, 50.00], [51.00, 54.67], [55.25, 58.92], [59.50, 63.08],
-        [63.67, 67.25], [67.83, 71.50], [72.08, 75.67], [76.25, 79.92], [80.50, 84.17], [84.67, 88.42]
+      // Baris atas hijau (18 kavling: D1.1..D1.8 [8 kavling] + D2.1..D2.10 [10 kavling]) — terukur presisi dari Denah HD 1490x2000
+      const greenTopCols = [
+        [11.28, 15.70], [15.97, 20.00], [20.27, 24.30], [24.56, 28.59], [28.86, 32.95], [33.15, 37.25], [37.45, 41.54], [41.81, 45.70],
+        [46.24, 50.20], [50.47, 54.56], [54.83, 58.86], [59.13, 63.22], [63.49, 67.58], [67.85, 71.95], [72.15, 76.24], [76.51, 80.60], [80.87, 84.97], [85.23, 89.26]
       ];
-      // Baris atas hijau: D1.1..D1.8, D2.1..D2.10
       for (let c = 0; c < 18; c++) {
         const blok = c < 8 ? 'D1' : 'D2';
         const no = c < 8 ? (c + 1) : (c - 7);
@@ -724,40 +722,41 @@
           blok: blok,
           no: no,
           kode: blok + '.' + no,
-          left: greenCols[c][0],
-          top: 25.45,
-          width: Number((greenCols[c][1] - greenCols[c][0]).toFixed(2)),
-          height: 5.05
-        });
-      }
-      // Baris bawah hijau: D1.17..D1.11, D1.10 (tertulis D1.0), D2.20 (tertulis D1.20), D2.19..D2.11
-      const bottomMap = [
-        ['D1', 17], ['D1', 16], ['D1', 15], ['D1', 14], ['D1', 13], ['D1', 12], ['D1', 11], ['D1', 10], ['D2', 20],
-        ['D2', 19], ['D2', 18], ['D2', 17], ['D2', 16], ['D2', 15], ['D2', 14], ['D2', 13], ['D2', 12], ['D2', 11]
-      ];
-      for (let c = 0; c < 18; c++) {
-        const blok = bottomMap[c][0];
-        const no = bottomMap[c][1];
-        list.push({
-          blok: blok,
-          no: no,
-          kode: blok + '.' + no,
-          left: greenCols[c][0],
-          top: 30.90,
-          width: Number((greenCols[c][1] - greenCols[c][0]).toFixed(2)),
+          left: greenTopCols[c][0],
+          top: 24.55,
+          width: Number((greenTopCols[c][1] - greenTopCols[c][0]).toFixed(2)),
           height: 5.30
         });
       }
 
-      // 3 blok biru (E1, E2, E3) masing-masing 2 kolom x 10 baris = 60 kavling
+      // Baris bawah hijau (19 kavling: D1.17..D1.9 [9 kavling] + D2.20..D2.11 [10 kavling])
+      const greenBotCols = [
+        [11.28, 14.83], [15.17, 18.72], [18.99, 22.62], [22.89, 26.51], [26.78, 30.40], [30.60, 34.23], [34.50, 38.12], [38.39, 42.01], [42.21, 45.70],
+        [46.24, 50.20], [50.47, 54.56], [54.83, 58.86], [59.13, 63.22], [63.49, 67.58], [67.85, 71.95], [72.21, 76.24], [76.51, 80.60], [80.87, 84.97], [85.23, 89.26]
+      ];
+      for (let c = 0; c < 19; c++) {
+        const blok = c < 9 ? 'D1' : 'D2';
+        const no = c < 9 ? (17 - c) : (20 - (c - 9));
+        list.push({
+          blok: blok,
+          no: no,
+          kode: blok + '.' + no,
+          left: greenBotCols[c][0],
+          top: 30.10,
+          width: Number((greenBotCols[c][1] - greenBotCols[c][0]).toFixed(2)),
+          height: 5.50
+        });
+      }
+
+      // 3 blok biru (E1, E2, E3) masing-masing 2 kolom x 10 baris = 60 kavling (total 97 kavling)
       const blueBlocks = [
-        { blok: 'E1', leftCol: [34.58, 39.42], rightCol: [40.08, 44.92] },
-        { blok: 'E2', leftCol: [54.83, 59.83], rightCol: [60.50, 65.50] },
-        { blok: 'E3', leftCol: [75.58, 80.42], rightCol: [81.17, 86.00] }
+        { blok: 'E1', leftCol: [34.30, 39.26], rightCol: [39.80, 44.90] },
+        { blok: 'E2', leftCol: [55.10, 60.13], rightCol: [60.74, 65.70] },
+        { blok: 'E3', leftCol: [75.97, 81.01], rightCol: [81.54, 86.58] }
       ];
       const blueRows = [
-        [43.06, 46.62], [47.06, 50.69], [51.12, 54.69], [55.12, 58.69], [59.12, 62.75],
-        [63.19, 66.75], [67.19, 70.75], [71.19, 74.81], [75.25, 78.81], [79.25, 82.81]
+        [42.40, 46.15], [46.45, 50.25], [50.55, 54.35], [54.60, 58.40], [58.70, 62.45],
+        [62.75, 66.55], [66.85, 70.65], [70.95, 74.70], [75.00, 78.75], [79.05, 82.85]
       ];
       blueBlocks.forEach(function (b) {
         for (let r = 0; r < 10; r++) {
@@ -1140,8 +1139,8 @@
       document.getElementById('page-subtitle').textContent = 'Perumahan Rindang Garden RT 04 / RW 23';
 
       const denahUrl = window.GAS_API_URL
-        ? './denah-rt04.jpg?v=36'
-        : 'https://clansoenda.github.io/rt04-rw23/denah-rt04.jpg?v=36';
+        ? './denah-rt04.jpg?v=37'
+        : 'https://clansoenda.github.io/rt04-rw23/denah-rt04.jpg?v=37';
 
       document.getElementById('topbar-actions').innerHTML =
         '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'beranda\')">&larr; Kembali</button>' +
