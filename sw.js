@@ -1,8 +1,9 @@
-const CACHE_NAME = 'rt04-rw23-pwa-v42';
+const CACHE_NAME = 'rt04-rw23-pwa-v43';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './video-rtc.js',
   './supabase-backend.js',
   './app.js',
   './rt.jpeg',

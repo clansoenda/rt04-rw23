@@ -705,25 +705,47 @@
     border-color: #22c55e;
     color: #ffffff;
   }
-  .cctv-ch-strip {
-    display: flex;
+  .cctv-ch-grid {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
     gap: 6px;
-    overflow-x: auto;
-    padding-bottom: 8px;
-    margin-bottom: 4px;
-    scrollbar-width: thin;
+    margin-bottom: 10px;
+  }
+  @media (max-width: 720px) {
+    .cctv-ch-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
   }
   .cctv-ch-tab {
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.15);
     background: #131c2e;
     color: #cbd5e1;
-    border-radius: 999px;
-    padding: 6px 13px;
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
+    border-radius: 10px;
+    padding: 7px 6px;
     cursor: pointer;
     transition: all 0.15s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cctv-ch-tab strong {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+  .cctv-ch-tab span {
+    font-size: 10.5px;
+    opacity: 0.82;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.15;
   }
   .cctv-ch-tab:hover {
     background: #1e293b;
@@ -733,22 +755,16 @@
     background: #10b981;
     border-color: #34d399;
     color: #052e16;
-    font-weight: 700;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28);
+  }
+  .cctv-ch-tab.active span {
+    opacity: 0.95;
+    font-weight: 600;
   }
   .cctv-grid-single {
     display: grid;
     grid-template-columns: 1fr;
     gap: 10px;
-  }
-  .cctv-grid-quad {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  @media (max-width: 560px) {
-    .cctv-grid-quad {
-      grid-template-columns: 1fr;
-    }
   }
   .cctv-screen {
     position: relative;
@@ -759,6 +775,7 @@
     border: 1px solid #263248;
     overflow: hidden;
   }
+  .cctv-screen video-rtc,
   .cctv-screen iframe,
   .cctv-screen video {
     width: 100%;
@@ -767,6 +784,34 @@
     display: block;
     background: #000000;
     object-fit: contain;
+  }
+  .cctv-loading-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(7, 11, 20, 0.72);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    z-index: 3;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .cctv-loading-overlay.sembunyi {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .cctv-spinner {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 3px solid rgba(52, 211, 153, 0.22);
+    border-top-color: #10b981;
+    animation: cctvSpin 0.85s linear infinite;
+  }
+  @keyframes cctvSpin {
+    to { transform: rotate(360deg); }
   }
   .cctv-osd-top {
     position: absolute;

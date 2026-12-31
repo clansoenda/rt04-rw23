@@ -2555,24 +2555,37 @@
       } catch (e) {
         kamera = [];
       }
-      if (!Array.isArray(kamera) || !kamera.length) {
-        kamera = [
-          { ch: 1, kode: 'ch1', nama: 'Kamera 1', url: '' },
-          { ch: 2, kode: 'ch2', nama: 'Kamera 2', url: '' },
-          { ch: 3, kode: 'ch3', nama: 'Kamera 3', url: '' },
-          { ch: 4, kode: 'ch4', nama: 'Kamera 4', url: '' }
-        ];
+      if (!Array.isArray(kamera)) kamera = [];
+      // Pastikan ke-8 kamera aktif DVR (CH 1 s.d. CH 8) tersedia lengkap
+      const mapCh = {};
+      kamera.forEach(function (k) {
+        const no = Number(k && k.ch);
+        if (no >= 1) mapCh[no] = k;
+      });
+      for (let i = 1; i <= 8; i++) {
+        if (!mapCh[i]) {
+          kamera.push({ ch: i, kode: 'ch' + i, nama: 'Kamera ' + i, url: '' });
+        }
       }
+      kamera.sort(function (a, b) { return (Number(a.ch) || 0) - (Number(b.ch) || 0); });
+
+      let gw = String(p.cctv_gateway_url || '').trim().replace(/\/+$/, '');
+      if (!gw ||
+          gw.indexOf('arcade-proposed-reserves-shared.trycloudflare.com') > -1 ||
+          gw.indexOf('gaming-tuner-doing-compensation.trycloudflare.com') > -1) {
+        gw = 'https://acrobat-outsourcing-flex-lbs.trycloudflare.com';
+      }
+
       return {
         nama: p.cctv_nama || 'cctv rt04',
         merk: p.cctv_merk || 'Hikvision',
         nomorSeri: p.cctv_sn || '',
         username: p.cctv_user || 'admin',
         password: p.cctv_pass || '',
-        gatewayUrl: String(p.cctv_gateway_url || '').replace(/\/+$/, ''),
+        gatewayUrl: gw,
         streamUrl: p.cctv_stream_url || '',
         kamera: kamera,
-        catatan: p.cctv_catatan || 'Pantauan Keamanan Lingkungan RT 04 / RW 23 Rindang Garden',
+        catatan: p.cctv_catatan || 'Pantauan Keamanan Lingkungan RT 04 / RW 23 Rindang Garden (8 CCTV Aktif)',
         bolehEdit: ['Administrator', 'Ketua RW', 'Ketua RT'].indexOf(user.peran) > -1
       };
     },

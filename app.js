@@ -1198,19 +1198,35 @@
     }
 
     // ============================================================
-    // LIVE MONITOR CCTV LINGKUNGAN RT 04 / RW 23 (IN-APP VIEWER)
+    // LIVE MONITOR 8 CCTV LINGKUNGAN RT 04 / RW 23 (NATIVE HP & LAPTOP)
     // ============================================================
-    var cctvModeTampilan = 'single'; // 'single' | 'quad'
     var cctvChannelAktif = 1;
     var cctvJamTimer = null;
     var cctvHlsInstances = [];
+    var cctvRtcPlayers = [];
     var janjiMuatHlsJs = null;
+
+    function daftarDefault8Kamera() {
+      const list = [];
+      for (let i = 1; i <= 8; i++) {
+        list.push({ ch: i, kode: 'ch' + i, nama: 'Kamera ' + i, url: '' });
+      }
+      return list;
+    }
 
     function bersihkanPlayerCctv() {
       if (cctvJamTimer) {
         clearInterval(cctvJamTimer);
         cctvJamTimer = null;
       }
+      if (cctvRtcPlayers && cctvRtcPlayers.length) {
+        cctvRtcPlayers.forEach(function (el) {
+          try {
+            if (el && typeof el.ondisconnect === 'function') el.ondisconnect();
+          } catch (e) { }
+        });
+      }
+      cctvRtcPlayers = [];
       if (cctvHlsInstances && cctvHlsInstances.length) {
         cctvHlsInstances.forEach(function (inst) {
           try { if (inst && inst.destroy) inst.destroy(); } catch (e) { }
@@ -1236,14 +1252,24 @@
       // 1. Jika kamera punya URL khusus sendiri
       const customUrl = String((cam && cam.url) || '').trim();
       if (customUrl) {
+        if (/^wss?:\/\//i.test(customUrl) || /\/api\/ws\?src=/i.test(customUrl)) {
+          return { tipe: 'rtc', wsUrl: customUrl, hlsUrl: '' };
+        }
         const isHlsOrMp4 = /\.m3u8(\?|$)|\.mp4(\?|$)/i.test(customUrl);
         return { tipe: isHlsOrMp4 ? 'video' : 'iframe', url: customUrl };
       }
-      // 2. Jika Gateway URL (go2rtc / Cloudflare Tunnel) sudah diisi -> otomatis arahkan ke stream.html?src=ch1..chN (MSE WebSocket + HLS ramah HTTPS Tunnel)
+      // 2. Gateway go2rtc / Cloudflare HTTPS Tunnel -> First-Party <video-rtc> langsung (tanpa iframe, jalan mulus di Android, iPhone & Laptop!)
       const gw = String((d && d.gatewayUrl) || '').trim().replace(/\/+$/, '');
       if (gw) {
         const srcKode = encodeURIComponent((cam && cam.kode) || ('ch' + ((cam && cam.ch) || 1)));
-        return { tipe: 'iframe', url: gw + '/stream.html?src=' + srcKode + '&mode=mse,hls' };
+        const wsBase = gw.indexOf('https://') === 0
+          ? ('wss://' + gw.substring(8))
+          : (gw.indexOf('http://') === 0 ? ('ws://' + gw.substring(7)) : gw);
+        return {
+          tipe: 'rtc',
+          wsUrl: wsBase + '/api/ws?src=' + srcKode,
+          hlsUrl: gw + '/api/stream.m3u8?src=' + srcKode
+        };
       }
       // 3. Fallback jika hanya mengisi 1 streamUrl global
       const globalUrl = String((d && d.streamUrl) || '').trim();
@@ -1254,13 +1280,60 @@
       return null;
     }
 
-    function pasangVideoHlsSetelahRender() {
+    function sembunyikanLoadingLayarCctv(chNum) {
+      const ov = document.getElementById('cctv-loading-' + chNum);
+      if (ov) ov.classList.add('sembunyi');
+    }
+
+    function pasangPlayerLiveCctvSetelahRender() {
+      // 1. Pasang player native <video-rtc> (MSE WebSocket + Native Apple HLS untuk Android, iPhone & Desktop)
+      const rtcHolders = document.querySelectorAll ? document.querySelectorAll('[data-rtc-ws]') : [];
+      if (rtcHolders && rtcHolders.length) {
+        for (let i = 0; i < rtcHolders.length; i++) {
+          (function (holder) {
+            const wsUrl = holder.getAttribute('data-rtc-ws') || '';
+            const hlsUrl = holder.getAttribute('data-rtc-hls') || '';
+            const chNum = holder.getAttribute('data-rtc-ch') || '1';
+            if (!wsUrl) return;
+
+            if (typeof customElements !== 'undefined' && customElements.get && customElements.get('video-rtc')) {
+              const el = document.createElement('video-rtc');
+              el.mode = 'mse,hls';
+              el.media = 'video';
+              el.background = true;
+              el.visibilityCheck = false;
+              holder.innerHTML = '';
+              holder.appendChild(el);
+              el.src = wsUrl;
+              cctvRtcPlayers.push(el);
+
+              if (el.video && el.video.addEventListener) {
+                const tandaiHidup = function () { sembunyikanLoadingLayarCctv(chNum); };
+                el.video.addEventListener('playing', tandaiHidup);
+                el.video.addEventListener('loadeddata', tandaiHidup);
+                el.video.addEventListener('timeupdate', tandaiHidup);
+              }
+            } else if (hlsUrl) {
+              // Fallback jika customElements tidak tersedia di WebView lama
+              holder.innerHTML = '<video data-hls-src="' + esc(hlsUrl) + '" controls autoplay muted playsinline webkit-playsinline></video>';
+            }
+          })(rtcHolders[i]);
+        }
+      }
+
+      // 2. Pasang <video data-hls-src> (jika memakai URL .m3u8 khusus)
       const videos = document.querySelectorAll ? document.querySelectorAll('video[data-hls-src]') : [];
       if (!videos || !videos.length) return;
       for (let i = 0; i < videos.length; i++) {
         (function (vid) {
           const src = vid.getAttribute('data-hls-src') || '';
+          const chNum = vid.getAttribute('data-ch') || '1';
           if (!src) return;
+          const tandaiHidup = function () { sembunyikanLoadingLayarCctv(chNum); };
+          if (vid.addEventListener) {
+            vid.addEventListener('playing', tandaiHidup);
+            vid.addEventListener('loadeddata', tandaiHidup);
+          }
           if (/\.mp4(\?|$)/i.test(src) || (vid.canPlayType && vid.canPlayType('application/vnd.apple.mpegurl'))) {
             vid.src = src;
             try { vid.play(); } catch (e) { }
@@ -1303,23 +1376,37 @@
 
     window.pilihChannelCctv = function (chNum) {
       cctvChannelAktif = Number(chNum) || 1;
-      cctvModeTampilan = 'single';
       renderMonitorCctv();
     };
 
-    window.gantiModeMonitorCctv = function (mode) {
-      cctvModeTampilan = mode === 'quad' ? 'quad' : 'single';
+    window.geserChannelCctv = function (arah) {
+      const d = STATE.cache.cctv || {};
+      const kamera = (Array.isArray(d.kamera) && d.kamera.length) ? d.kamera : daftarDefault8Kamera();
+      let idx = kamera.findIndex(function (k) { return Number(k.ch) === Number(cctvChannelAktif); });
+      if (idx < 0) idx = 0;
+      const nextIdx = (idx + arah + kamera.length) % kamera.length;
+      cctvChannelAktif = kamera[nextIdx].ch;
       renderMonitorCctv();
     };
 
     window.layarPenuhMonitorCctv = function () {
       const box = document.getElementById('cctv-monitor-grid');
-      if (!box) return;
-      const req = box.requestFullscreen || box.webkitRequestFullscreen || box.msRequestFullscreen;
+      const vid = box && box.querySelector ? box.querySelector('video') : null;
+      // Di iPhone Safari, fullscreen wajib memanggil video.webkitEnterFullscreen() langsung pada elemen <video>
+      if (vid && typeof vid.webkitEnterFullscreen === 'function' && (!box.requestFullscreen)) {
+        try { vid.webkitEnterFullscreen(); return; } catch (e) { }
+      }
+      const target = vid || box;
+      if (!target) return;
+      const req = target.requestFullscreen || target.webkitRequestFullscreen || target.webkitEnterFullscreen || target.msRequestFullscreen;
       if (req) {
-        try { req.call(box); } catch (e) { }
+        try { req.call(target); } catch (e) {
+          if (vid && typeof vid.webkitEnterFullscreen === 'function') {
+            try { vid.webkitEnterFullscreen(); } catch (e2) { }
+          }
+        }
       } else {
-        toast('Browser ini tidak mendukung layar penuh otomatis.', 'info');
+        toast('Ketuk ikon layar penuh langsung pada kontrol bawah video.', 'info');
       }
     };
 
@@ -1327,10 +1414,21 @@
       const sumber = tentukanSumberStreamKamera(d, cam);
       const labelCh = 'CH ' + String(cam.ch).padStart(2, '0') + ' • ' + (cam.nama || ('Kamera ' + cam.ch));
       let isiLayar = '';
-      if (sumber && sumber.url) {
-        isiLayar = sumber.tipe === 'video'
-          ? '<video data-hls-src="' + esc(sumber.url) + '" controls autoplay muted playsinline></video>'
-          : '<iframe src="' + esc(sumber.url) + '" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+      if (sumber && (sumber.wsUrl || sumber.url)) {
+        const loadingOverlay =
+          '<div class="cctv-loading-overlay" id="cctv-loading-' + cam.ch + '">' +
+          '<div class="cctv-spinner"></div>' +
+          '<div style="font-size:12.5px;font-weight:600;color:#e2e8f0;">Menghubungkan Live ' + esc(labelCh) + '...</div>' +
+          '</div>';
+        if (sumber.tipe === 'rtc') {
+          isiLayar = loadingOverlay +
+            '<div style="width:100%;height:100%;" data-rtc-ch="' + cam.ch + '" data-rtc-ws="' + esc(sumber.wsUrl) + '" data-rtc-hls="' + esc(sumber.hlsUrl || '') + '"></div>';
+        } else if (sumber.tipe === 'video') {
+          isiLayar = loadingOverlay +
+            '<video data-ch="' + cam.ch + '" data-hls-src="' + esc(sumber.url) + '" controls autoplay muted playsinline webkit-playsinline></video>';
+        } else {
+          isiLayar = '<iframe src="' + esc(sumber.url) + '" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+        }
       } else {
         isiLayar =
           '<div class="cctv-standby-box">' +
@@ -1343,7 +1441,7 @@
           '</div>';
       }
 
-      return '<div class="cctv-screen" ondblclick="pilihChannelCctv(' + cam.ch + ')">' +
+      return '<div class="cctv-screen">' +
         '<div class="cctv-osd-top">' +
         '<span class="cctv-osd-badge">' + esc(labelCh) + '</span>' +
         '<span class="cctv-osd-badge cctv-osd-clock">--/--/---- --:--:--</span>' +
@@ -1357,25 +1455,23 @@
       const d = STATE.cache.cctv || {};
       const kamera = (Array.isArray(d.kamera) && d.kamera.length)
         ? d.kamera
-        : [{ ch: 1, kode: 'ch1', nama: 'Kamera 1', url: '' }];
+        : daftarDefault8Kamera();
 
       let camAktif = kamera.find(function (k) { return Number(k.ch) === Number(cctvChannelAktif); }) || kamera[0];
       cctvChannelAktif = camAktif.ch;
 
       const adaStreamAktif = kamera.some(function (k) { return Boolean(tentukanSumberStreamKamera(d, k)); });
 
-      const tabsHtml = cctvModeTampilan === 'single'
-        ? ('<div class="cctv-ch-strip">' +
-          kamera.map(function (k) {
-            const aktif = Number(k.ch) === Number(camAktif.ch) ? ' active' : '';
-            return '<button type="button" class="cctv-ch-tab' + aktif + '" onclick="pilihChannelCctv(' + k.ch + ')">' +
-              'CH ' + k.ch + ' &bull; ' + esc(k.nama) + '</button>';
-          }).join('') +
-          '</div>')
-        : '';
-
-      const daftarTampil = cctvModeTampilan === 'quad' ? kamera.slice(0, 4) : [camAktif];
-      const gridClass = cctvModeTampilan === 'quad' ? 'cctv-grid-quad' : 'cctv-grid-single';
+      const tabsHtml =
+        '<div class="cctv-ch-grid">' +
+        kamera.map(function (k) {
+          const aktif = Number(k.ch) === Number(camAktif.ch) ? ' active' : '';
+          return '<button type="button" class="cctv-ch-tab' + aktif + '" onclick="pilihChannelCctv(' + k.ch + ')">' +
+            '<strong>CH ' + k.ch + '</strong>' +
+            '<span>' + esc(k.nama || ('Kamera ' + k.ch)) + '</span>' +
+            '</button>';
+        }).join('') +
+        '</div>';
 
       const monitorHtml =
         '<div class="cctv-shell">' +
@@ -1383,23 +1479,25 @@
         '<div class="cctv-toolbar">' +
         '<div class="cctv-status-pill">' +
         '<span class="cctv-dot' + (adaStreamAktif ? ' live' : '') + '"></span>' +
-        '<span>' + (adaStreamAktif ? 'LIVE STREAM AKTIF' : 'SIAGA GATEWAY') + ' &bull; ' + esc((d.nama || 'CCTV RT 04').toUpperCase()) + '</span>' +
+        '<span>' + (adaStreamAktif ? ('LIVE • ' + kamera.length + ' CCTV AKTIF') : 'SIAGA GATEWAY') + '</span>' +
         '</div>' +
         '<div class="cctv-mode-group">' +
-        '<button type="button" class="cctv-mode-btn active" onclick="muatCctv()">Muat Ulang</button>' +
+        '<button type="button" class="cctv-mode-btn" onclick="geserChannelCctv(-1)" title="Kamera sebelumnya">&lsaquo; Prev</button>' +
+        '<button type="button" class="cctv-mode-btn" onclick="geserChannelCctv(1)" title="Kamera berikutnya">Next &rsaquo;</button>' +
+        '<button type="button" class="cctv-mode-btn" onclick="renderMonitorCctv()">Refresh</button>' +
         (adaStreamAktif
-          ? '<button type="button" class="cctv-mode-btn" onclick="layarPenuhMonitorCctv()">Layar Penuh</button>'
+          ? '<button type="button" class="cctv-mode-btn active" onclick="layarPenuhMonitorCctv()">Layar Penuh</button>'
           : '') +
         '</div>' +
         '</div>' +
         tabsHtml +
-        '<div id="cctv-monitor-grid" class="' + gridClass + '">' +
-        daftarTampil.map(function (k) { return renderLayarSatuKamera(d, k); }).join('') +
+        '<div id="cctv-monitor-grid" class="cctv-grid-single">' +
+        renderLayarSatuKamera(d, camAktif) +
         '</div>' +
         '</div>' +
 
         '<details class="cctv-info-accordion">' +
-        '<summary>Detail Perangkat DVR (' + esc(d.merk || 'Hikvision') + ' &bull; ' + kamera.length + ' Channel)</summary>' +
+        '<summary>Detail Perangkat DVR (' + esc(d.merk || 'Hikvision') + ' &bull; ' + kamera.length + ' Kamera Aktif)</summary>' +
         '<div style="margin-top:8px;display:grid;gap:4px;font-size:12px;color:#4b5563;">' +
         '<div><strong>Nama Perangkat:</strong> ' + esc(d.nama || '-') + ' &nbsp;|&nbsp; <strong>SN:</strong> <code>' + esc(d.nomorSeri || '-') + '</code></div>' +
         '<div><strong>Keterangan:</strong> ' + esc(d.catatan || '-') + '</div>' +
@@ -1408,7 +1506,7 @@
         '</div>';
 
       document.getElementById('main-content').innerHTML = monitorHtml;
-      pasangVideoHlsSetelahRender();
+      pasangPlayerLiveCctvSetelahRender();
       mulaiJamOsdCctv();
     }
 
@@ -1429,12 +1527,7 @@
       const d = STATE.cache.cctv || {};
       const kamera = (Array.isArray(d.kamera) && d.kamera.length)
         ? d.kamera
-        : [
-          { ch: 1, kode: 'ch1', nama: 'Kamera 1', url: '' },
-          { ch: 2, kode: 'ch2', nama: 'Kamera 2', url: '' },
-          { ch: 3, kode: 'ch3', nama: 'Kamera 3', url: '' },
-          { ch: 4, kode: 'ch4', nama: 'Kamera 4', url: '' }
-        ];
+        : daftarDefault8Kamera();
 
       const barisKameraHtml = kamera.map(function (k) {
         return '<div class="cctv-cam-edit-row">' +
