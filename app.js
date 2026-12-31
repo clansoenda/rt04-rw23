@@ -616,8 +616,296 @@
     }
 
     // ============================================================
-    // DENAH LOKASI PERUMAHAN RINDANG GARDEN RT 04 / RW 23
+    // DENAH LOKASI PERUMAHAN RINDANG GARDEN RT 04 / RW 23 (INTERAKTIF)
     // ============================================================
+    var janjiDataWargaDenah = null;
+
+    function pastikanDataWargaDenah() {
+      if (STATE.cache.warga && Array.isArray(STATE.cache.warga.keluarga) && STATE.cache.warga.keluarga.length > 0) {
+        return Promise.resolve(STATE.cache.warga);
+      }
+      if (janjiDataWargaDenah) return janjiDataWargaDenah;
+      janjiDataWargaDenah = api('warga.daftar', { cari: '', status: '' })
+        .then(function (d) {
+          STATE.cache.warga = d;
+          janjiDataWargaDenah = null;
+          return d;
+        })
+        .catch(function (err) {
+          janjiDataWargaDenah = null;
+          throw err;
+        });
+      return janjiDataWargaDenah;
+    }
+
+    function bangunDaftarHotspotDenah() {
+      const list = [];
+      // 18 kolom kavling hijau (Blok D1 & D2) terukur presisi dari denah-rt04.jpg
+      const greenCols = [
+        [12.08, 16.25], [16.75, 20.50], [21.00, 24.67], [25.25, 28.92], [29.42, 33.08], [33.67, 37.25],
+        [37.83, 41.58], [42.08, 45.75], [46.33, 50.00], [51.00, 54.67], [55.25, 58.92], [59.50, 63.08],
+        [63.67, 67.25], [67.83, 71.50], [72.08, 75.67], [76.25, 79.92], [80.50, 84.17], [84.67, 88.42]
+      ];
+      // Baris atas hijau: D1.1..D1.8, D2.1..D2.10
+      for (let c = 0; c < 18; c++) {
+        const blok = c < 8 ? 'D1' : 'D2';
+        const no = c < 8 ? (c + 1) : (c - 7);
+        list.push({
+          blok: blok,
+          no: no,
+          kode: blok + '.' + no,
+          left: greenCols[c][0],
+          top: 25.45,
+          width: Number((greenCols[c][1] - greenCols[c][0]).toFixed(2)),
+          height: 5.05
+        });
+      }
+      // Baris bawah hijau: D1.17..D1.11, D1.10 (tertulis D1.0), D2.20 (tertulis D1.20), D2.19..D2.11
+      const bottomMap = [
+        ['D1', 17], ['D1', 16], ['D1', 15], ['D1', 14], ['D1', 13], ['D1', 12], ['D1', 11], ['D1', 10], ['D2', 20],
+        ['D2', 19], ['D2', 18], ['D2', 17], ['D2', 16], ['D2', 15], ['D2', 14], ['D2', 13], ['D2', 12], ['D2', 11]
+      ];
+      for (let c = 0; c < 18; c++) {
+        const blok = bottomMap[c][0];
+        const no = bottomMap[c][1];
+        list.push({
+          blok: blok,
+          no: no,
+          kode: blok + '.' + no,
+          left: greenCols[c][0],
+          top: 30.90,
+          width: Number((greenCols[c][1] - greenCols[c][0]).toFixed(2)),
+          height: 5.30
+        });
+      }
+
+      // 3 blok biru (E1, E2, E3) masing-masing 2 kolom x 10 baris = 60 kavling
+      const blueBlocks = [
+        { blok: 'E1', leftCol: [34.58, 39.42], rightCol: [40.08, 44.92] },
+        { blok: 'E2', leftCol: [54.83, 59.83], rightCol: [60.50, 65.50] },
+        { blok: 'E3', leftCol: [75.58, 80.42], rightCol: [81.17, 86.00] }
+      ];
+      const blueRows = [
+        [43.06, 46.62], [47.06, 50.69], [51.12, 54.69], [55.12, 58.69], [59.12, 62.75],
+        [63.19, 66.75], [67.19, 70.75], [71.19, 74.81], [75.25, 78.81], [79.25, 82.81]
+      ];
+      blueBlocks.forEach(function (b) {
+        for (let r = 0; r < 10; r++) {
+          const top = blueRows[r][0];
+          const height = Number((blueRows[r][1] - blueRows[r][0]).toFixed(2));
+          // Kolom kiri: 1..10
+          list.push({
+            blok: b.blok,
+            no: r + 1,
+            kode: b.blok + '.' + (r + 1),
+            left: b.leftCol[0],
+            top: top,
+            width: Number((b.leftCol[1] - b.leftCol[0]).toFixed(2)),
+            height: height
+          });
+          // Kolom kanan: 20..11
+          list.push({
+            blok: b.blok,
+            no: 20 - r,
+            kode: b.blok + '.' + (20 - r),
+            left: b.rightCol[0],
+            top: top,
+            width: Number((b.rightCol[1] - b.rightCol[0]).toFixed(2)),
+            height: height
+          });
+        }
+      });
+      return list;
+    }
+
+    const HOTSPOT_DENAH = bangunDaftarHotspotDenah();
+
+    function ekstrakNomorDanSubRumah(noRumah) {
+      const s = String(noRumah || '').trim().toUpperCase();
+      const mNum = s.match(/(\d+)/);
+      const num = mNum ? parseInt(mNum[1], 10) : NaN;
+      const mSub = s.match(/\d+\s*[-/]?\s*([A-Z]+)$/);
+      return { num: num, sub: mSub ? mSub[1] : '' };
+    }
+
+    function parseInputKodeDenah(teks) {
+      let raw = String(teks || '').trim();
+      if (!raw) return null;
+      let bersih = raw.toUpperCase()
+        .replace(/\bBLOK\b/g, ' ')
+        .replace(/\bNOMOR\b|\bNO\.?\b|\bRUMAH\b/g, ' ')
+        .replace(/#/g, ' ')
+        .trim();
+      // Pola seperti E1.1, E1.01, E1-1, E1 1, E3.10A, D1.1-C, E1/04
+      const m = bersih.match(/^([DE][123])[\s.\-/]*(\d{1,2})\s*[-.]?\s*([A-Z])?$/);
+      if (!m) return null;
+      let blok = m[1];
+      let no = parseInt(m[2], 10);
+      const sub = m[3] || '';
+      // Alias tulisan pada gambar denah: D1.0 -> D1.10
+      if (blok === 'D1' && no === 0) no = 10;
+      return { blok: blok, no: no, sub: sub };
+    }
+
+    function sorotHotspotDenah(blok, no) {
+      const key = String(blok || '').toUpperCase() + '-' + Number(no);
+      const nodes = document.querySelectorAll('.denah-hotspot');
+      let targetEl = null;
+      for (let i = 0; i < nodes.length; i++) {
+        if (nodes[i].getAttribute('data-key') === key) {
+          nodes[i].classList.add('aktif');
+          targetEl = nodes[i];
+        } else {
+          nodes[i].classList.remove('aktif');
+        }
+      }
+      return targetEl;
+    }
+
+    window.klikHotspotDenah = function (blok, no) {
+      sorotHotspotDenah(blok, no);
+      const inp = document.getElementById('denah-cari-input');
+      if (inp) inp.value = blok + '.' + no;
+      const saranWrap = document.getElementById('denah-saran-list');
+      if (saranWrap) saranWrap.innerHTML = '';
+
+      pastikanDataWargaDenah().then(function (d) {
+        const daftar = (d.keluarga || []).filter(function (k) {
+          if (String(k.blok || '').trim().toUpperCase() !== String(blok).toUpperCase()) return false;
+          const info = ekstrakNomorDanSubRumah(k.noRumah);
+          return info.num === Number(no);
+        });
+        if (!daftar.length) {
+          toast('Data warga untuk Blok ' + blok + ' No. #' + String(no).padStart(2, '0') + ' belum tercatat.', 'info');
+          return;
+        }
+        tampilkanModalDaftarKeluarga(daftar);
+      }).catch(function (err) {
+        toast(err.message || 'Gagal memuat data warga.', 'error');
+      });
+    };
+
+    window.ketikCariDenah = function (nilai) {
+      const wrap = document.getElementById('denah-saran-list');
+      if (!wrap) return;
+      const q = String(nilai || '').trim();
+      if (!q) {
+        wrap.innerHTML = '';
+        return;
+      }
+      pastikanDataWargaDenah().then(function (d) {
+        const keluarga = d.keluarga || [];
+        const parsed = parseInputKodeDenah(q);
+        const ql = q.toLowerCase();
+        const qUpper = q.toUpperCase().replace(/\s+/g, '');
+
+        const hasil = keluarga.filter(function (k) {
+          const blok = String(k.blok || '').trim().toUpperCase();
+          const info = ekstrakNomorDanSubRumah(k.noRumah);
+          const kodePendek = blok + '.' + (isNaN(info.num) ? '' : info.num) + info.sub;
+          const kodePad = blok + '.' + (isNaN(info.num) ? '' : String(info.num).padStart(2, '0')) + info.sub;
+          if (parsed) {
+            if (blok !== parsed.blok) return false;
+            if (parsed.sub) return info.num === parsed.no && info.sub === parsed.sub;
+            return info.num === parsed.no || String(info.num).indexOf(String(parsed.no)) === 0;
+          }
+          if (kodePendek.indexOf(qUpper) === 0 || kodePad.indexOf(qUpper) === 0) return true;
+          if ((blok + String(k.noRumah || '').toUpperCase()).replace(/[^A-Z0-9]/g, '').indexOf(qUpper.replace(/[^A-Z0-9]/g, '')) > -1) return true;
+          if (String(k.kepalaKeluarga || '').toLowerCase().indexOf(ql) > -1) return true;
+          const anggota = d.modePublik
+            ? (k.anggota || [])
+            : (d.warga || []).filter(function (w) { return String(w.idKeluarga) === String(k.id); });
+          return anggota.some(function (a) { return String(a.nama || '').toLowerCase().indexOf(ql) > -1; });
+        }).slice(0, 6);
+
+        wrap.innerHTML = hasil.map(function (k) {
+          const blok = String(k.blok || '').trim().toUpperCase();
+          const info = ekstrakNomorDanSubRumah(k.noRumah);
+          const kodeTampil = blok + '.' + (isNaN(info.num) ? k.noRumah : (info.num + (info.sub ? info.sub : '')));
+          const namaLabel = k.statusAktif === 'Rumah Kosong' ? 'Rumah Kosong' : k.kepalaKeluarga;
+          return '<button type="button" class="denah-saran-chip" onclick="pilihSaranRumahDenah(\'' + esc(k.id) + '\', \'' + esc(blok) + '\', ' + (isNaN(info.num) ? 0 : info.num) + ', \'' + esc(kodeTampil) + '\')">' +
+            '<span>' + esc(kodeTampil) + '</span> &bull; <span>' + esc(namaLabel) + '</span>' +
+            '</button>';
+        }).join('');
+      }).catch(function () {});
+    };
+
+    window.pilihSaranRumahDenah = function (idKk, blok, no, kodeTampil) {
+      const inp = document.getElementById('denah-cari-input');
+      if (inp && kodeTampil) inp.value = kodeTampil;
+      const wrap = document.getElementById('denah-saran-list');
+      if (wrap) wrap.innerHTML = '';
+      if (blok && no) {
+        const el = sorotHotspotDenah(blok, no);
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      bukaDetailAnggotaKeluarga(idKk);
+    };
+
+    window.submitCariRumahDenah = function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      const inp = document.getElementById('denah-cari-input');
+      const q = inp ? String(inp.value || '').trim() : '';
+      if (!q) {
+        toast('Ketik kode rumah (misal E1.1 atau D2.10) atau nama warga terlebih dahulu.', 'info');
+        return;
+      }
+      pastikanDataWargaDenah().then(function (d) {
+        const keluarga = d.keluarga || [];
+        let parsed = parseInputKodeDenah(q);
+        if (parsed) {
+          let cocok = keluarga.filter(function (k) {
+            if (String(k.blok || '').trim().toUpperCase() !== parsed.blok) return false;
+            const info = ekstrakNomorDanSubRumah(k.noRumah);
+            if (parsed.sub) return info.num === parsed.no && info.sub === parsed.sub;
+            return info.num === parsed.no;
+          });
+          // Fallback tulisan D1.20 di peta denah yang merujuk ke D2.20
+          if (!cocok.length && parsed.blok === 'D1' && parsed.no === 20) {
+            parsed = { blok: 'D2', no: 20, sub: '' };
+            cocok = keluarga.filter(function (k) {
+              return String(k.blok || '').trim().toUpperCase() === 'D2' && ekstrakNomorDanSubRumah(k.noRumah).num === 20;
+            });
+          }
+          if (cocok.length) {
+            const el = sorotHotspotDenah(parsed.blok, parsed.no);
+            if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const wrap = document.getElementById('denah-saran-list');
+            if (wrap) wrap.innerHTML = '';
+            tampilkanModalDaftarKeluarga(cocok);
+            return;
+          }
+        }
+
+        // Pencarian berdasarkan nama kepala keluarga atau anggota keluarga
+        const ql = q.toLowerCase();
+        const cocokNama = keluarga.filter(function (k) {
+          if (String(k.kepalaKeluarga || '').toLowerCase().indexOf(ql) > -1) return true;
+          const anggota = d.modePublik
+            ? (k.anggota || [])
+            : (d.warga || []).filter(function (w) { return String(w.idKeluarga) === String(k.id); });
+          return anggota.some(function (a) { return String(a.nama || '').toLowerCase().indexOf(ql) > -1; });
+        });
+
+        if (cocokNama.length) {
+          const utama = cocokNama[0];
+          const info = ekstrakNomorDanSubRumah(utama.noRumah);
+          if (utama.blok && !isNaN(info.num)) {
+            const el = sorotHotspotDenah(utama.blok, info.num);
+            if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          const wrap = document.getElementById('denah-saran-list');
+          if (wrap) wrap.innerHTML = '';
+          tampilkanModalDaftarKeluarga([utama]);
+          return;
+        }
+
+        toast('Rumah atau warga "' + q + '" tidak ditemukan. Contoh penulisan: E1.1, D2.10, E3.10A.', 'error');
+      }).catch(function (err) {
+        toast(err.message || 'Gagal mencari data warga.', 'error');
+      });
+    };
+
     function muatDenah() {
       document.getElementById('page-title').textContent = 'Denah Lokasi';
       document.getElementById('page-subtitle').textContent = 'Perumahan Rindang Garden RT 04 / RW 23';
@@ -631,13 +919,37 @@
         '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')">Perbesar / Zoom</button>' +
         '<a href="' + esc(denahUrl) + '" download="Denah-RT04-RW23.jpg" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none;">Unduh Denah</a>';
 
+      const hotspotHtml = HOTSPOT_DENAH.map(function (h) {
+        return '<button type="button" class="denah-hotspot" ' +
+          'data-key="' + esc(h.blok + '-' + h.no) + '" ' +
+          'title="Klik untuk lihat warga ' + esc(h.kode) + '" ' +
+          'aria-label="Lihat warga ' + esc(h.kode) + '" ' +
+          'onclick="klikHotspotDenah(\'' + esc(h.blok) + '\', ' + h.no + ')" ' +
+          'style="left:' + h.left + '%;top:' + h.top + '%;width:' + h.width + '%;height:' + h.height + '%;"></button>';
+      }).join('');
+
       document.getElementById('main-content').innerHTML =
         '<div class="card denah-card" style="max-width:780px;margin:0 auto;padding:12px;text-align:center;">' +
-        '<img src="' + esc(denahUrl) + '" alt="Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23" class="zoomable-img" ' +
-        'onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')" ' +
-        'style="width:100%;height:auto;border-radius:10px;display:block;margin:0 auto;cursor:zoom-in;border:1px solid var(--abu-garis);">' +
-        '<div style="margin-top:10px;font-size:12px;color:var(--abu-muted);">Ketuk / klik gambar denah untuk memperbesar (zoom).</div>' +
+        '<form class="denah-search-box" onsubmit="submitCariRumahDenah(event)">' +
+        '<div class="denah-search-row">' +
+        '<input type="text" id="denah-cari-input" autocomplete="off" placeholder="Ketik nomor rumah / nama (misal: E1.1, D2.10, Sunarno)..." oninput="ketikCariDenah(this.value)">' +
+        '<button type="submit" class="btn btn-primary btn-sm" style="padding:10px 14px;flex-shrink:0;">Lihat Warga</button>' +
+        '</div>' +
+        '<div id="denah-saran-list" class="denah-saran-list"></div>' +
+        '<div class="denah-search-hint"><strong>Tip Interaktif:</strong> Ketuk/klik langsung kotak <strong>nomor rumah pada denah</strong> di bawah atau ketik kode seperti <code>E1.1</code> untuk melihat data anggota keluarga.</div>' +
+        '</form>' +
+        '<div class="denah-map-wrap">' +
+        '<img src="' + esc(denahUrl) + '" alt="Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23">' +
+        hotspotHtml +
+        '</div>' +
+        '<div style="margin-top:10px;display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--abu-muted);">' +
+        '<span>Ketuk nomor rumah pada peta untuk info warga, atau gunakan tombol:</span>' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="bukaZoomGambar(\'' + esc(denahUrl) + '\', \'Denah Lokasi Perumahan Rindang Garden RT 04 / RW 23\')">Perbesar Gambar Penuh</button>' +
+        '</div>' +
         '</div>';
+
+      // Muat data warga di latar belakang agar klik pertama langsung instan
+      pastikanDataWargaDenah().catch(function () {});
     }
 
     // ============================================================
@@ -1576,41 +1888,68 @@
 
     window.gantiTabWarga = function (tab) { wargaTab = tab; terapkanFilterWarga(); };
 
+    function tampilkanModalDaftarKeluarga(daftarKk) {
+      const d = STATE.cache.warga || {};
+      if (!daftarKk || !daftarKk.length) return;
+
+      let totalAnggota = 0;
+      const htmlBlokList = daftarKk.map(function (kk, idxKk) {
+        const kosong = kk.statusAktif === 'Rumah Kosong';
+        const labelRumah = (kk.blok ? ('Blok ' + kk.blok + ' • ') : '') + 'No. ' + (kk.noRumah || '-');
+        const namaKkTampil = kosong ? 'Rumah Kosong' : (kk.kepalaKeluarga || '-');
+        const anggota = kosong
+          ? []
+          : (d.modePublik
+            ? (kk.anggota || [])
+            : (d.warga || []).filter(function (w) { return String(w.idKeluarga) === String(kk.id); }));
+        totalAnggota += anggota.length;
+
+        const headerInfo =
+          '<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;margin-bottom:10px;' + (idxKk > 0 ? 'margin-top:14px;' : '') + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<div style="font-weight:700;font-size:14px;color:#111827;">' + esc(labelRumah) + ' — ' + esc(namaKkTampil) + '</div>' +
+          (kosong
+            ? '<span class="badge badge-yellow">Rumah Kosong</span>'
+            : (kk.perangkatRt ? '<span class="badge badge-blue">Perangkat RT</span>' : '')) +
+          '</div>' +
+          '<div style="font-size:12px;color:#4b5563;margin-top:2px;">' + esc(kk.alamat || 'Rindang Garden') + (kk.rt || kk.rw ? (' &bull; RT ' + esc(Number(kk.rt || 4)) + '/RW ' + esc(kk.rw || 23)) : '') + '</div>' +
+          (!d.modePublik && !kosong && kk.noKk ? ('<div style="font-size:12px;color:#14532d;margin-top:4px;font-weight:600;">No KK: ' + esc(kk.noKk) + '</div>') : '') +
+          '</div>';
+
+        const listHtml = kosong
+          ? '<div style="color:#6b7280;font-size:13px;padding:8px 10px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;">Rumah ini berstatus <strong>Rumah Kosong</strong> (belum berpenghuni).</div>'
+          : (anggota.length
+            ? anggota.map(function (a, i) {
+              return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:6px;background:#fff;">' +
+                '<div>' +
+                '<div style="font-weight:600;font-size:13.5px;color:#111827;">' + (i + 1) + '. ' + esc(a.nama) + '</div>' +
+                (!d.modePublik
+                  ? ('<div style="font-size:12px;color:#4b5563;margin-top:2px;">NIK: ' + esc(a.nik || '-') +
+                    (a.jenisKelamin ? (' &bull; ' + esc(a.jenisKelamin)) : '') +
+                    (a.usia !== null && a.usia !== undefined ? (' &bull; ' + a.usia + ' th') : '') +
+                    (a.noWa ? (' &bull; WA: ' + esc(a.noWa)) : '') + '</div>')
+                  : '') +
+                '</div>' +
+                '<span class="badge badge-green">' + esc(a.hubunganKeluarga || 'Anggota') + '</span>' +
+                '</div>';
+            }).join('')
+            : '<div style="color:#6b7280;font-size:13px;padding:8px 0;">Belum ada daftar anggota keluarga tercatat untuk kepala keluarga ini.</div>');
+
+        return headerInfo + listHtml;
+      }).join('');
+
+      const judulModal = (daftarKk.length === 1 && daftarKk[0].statusAktif === 'Rumah Kosong')
+        ? 'Informasi Rumah (Rumah Kosong)'
+        : ('Anggota Keluarga (' + totalAnggota + ' Orang)');
+
+      bukaModal(judulModal, htmlBlokList);
+    }
+
     window.bukaDetailAnggotaKeluarga = function (idKk) {
       const d = STATE.cache.warga || {};
       const kk = (d.keluarga || []).find(function (k) { return String(k.id) === String(idKk); });
       if (!kk) return;
-
-      const labelRumah = (kk.blok ? ('Blok ' + kk.blok + ' • ') : '') + 'No. ' + (kk.noRumah || '-');
-      const anggota = d.modePublik
-        ? (kk.anggota || [])
-        : (d.warga || []).filter(function (w) { return String(w.idKeluarga) === String(kk.id); });
-
-      const headerInfo =
-        '<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;margin-bottom:12px;">' +
-        '<div style="font-weight:700;font-size:14px;color:#111827;">' + esc(labelRumah) + ' — ' + esc(kk.kepalaKeluarga) + '</div>' +
-        '<div style="font-size:12px;color:#4b5563;margin-top:2px;">' + esc(kk.alamat || '-') + (kk.rt || kk.rw ? (' &bull; RT ' + esc(kk.rt) + '/RW ' + esc(kk.rw)) : '') + '</div>' +
-        (!d.modePublik && kk.noKk ? ('<div style="font-size:12px;color:#14532d;margin-top:4px;font-weight:600;">No KK: ' + esc(kk.noKk) + '</div>') : '') +
-        '</div>';
-
-      const listHtml = anggota.length
-        ? anggota.map(function (a, i) {
-          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:6px;background:#fff;">' +
-            '<div>' +
-            '<div style="font-weight:600;font-size:13.5px;color:#111827;">' + (i + 1) + '. ' + esc(a.nama) + '</div>' +
-            (!d.modePublik
-              ? ('<div style="font-size:12px;color:#4b5563;margin-top:2px;">NIK: ' + esc(a.nik || '-') +
-                (a.jenisKelamin ? (' &bull; ' + esc(a.jenisKelamin)) : '') +
-                (a.usia !== null && a.usia !== undefined ? (' &bull; ' + a.usia + ' th') : '') +
-                (a.noWa ? (' &bull; WA: ' + esc(a.noWa)) : '') + '</div>')
-              : '') +
-            '</div>' +
-            '<span class="badge badge-green">' + esc(a.hubunganKeluarga || 'Anggota') + '</span>' +
-            '</div>';
-        }).join('')
-        : '<div style="color:#6b7280;font-size:13px;padding:8px 0;">Belum ada daftar anggota keluarga tercatat untuk kepala keluarga ini.</div>';
-
-      bukaModal('Anggota Keluarga (' + anggota.length + ' Orang)', headerInfo + listHtml);
+      tampilkanModalDaftarKeluarga([kk]);
     };
     window.pilihFilterWargaCepat = function (tab, status) {
       wargaTab = tab;
