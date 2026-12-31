@@ -3852,7 +3852,7 @@
             '</select></div>' +
             '<div class="form-group"><label>Nominal Dibayar (Rp) *</label>' +
             '<input type="number" id="byr-nom" required min="1000" placeholder="Otomatis terisi setelah pilih jenis iuran"></div>' +
-            '<div class="form-group"><label>Unggah Bukti Pembayaran * (Wajib, gambar maks 3 MB)</label>' +
+            '<div class="form-group"><label>Unggah Bukti Pembayaran * (Wajib, foto atau screenshot)</label>' +
             '<input type="file" id="byr-file" accept="image/*" required></div>' +
             '<div class="form-group"><label>Catatan * (Wajib)</label>' +
             '<input type="text" id="byr-catatan" required placeholder="Misal: Pembayaran Iuran bulan ' + esc(formatNamaBulan(bulan)) + '"></div>' +
@@ -4055,7 +4055,7 @@
         '<div class="form-group"><label>Nominal Dibayar (Rp) *</label><input type="number" id="byr-nom" required min="1" max="' + t.sisa + '" value="' + t.sisa + '"' + (d.izinkanBayarSebagian ? '' : ' readonly') + '></div>' +
         '<div class="form-group"><label>Metode Pembayaran *</label><select id="byr-metode"><option value="QRIS">QRIS</option><option value="Transfer Bank">Transfer Bank</option></select></div>' +
         '</div>' +
-        '<div class="form-group"><label>Unggah Bukti Pembayaran * (Wajib, gambar maks 3 MB)</label><input type="file" id="byr-file" accept="image/*" required></div>' +
+        '<div class="form-group"><label>Unggah Bukti Pembayaran * (Wajib, foto atau screenshot)</label><input type="file" id="byr-file" accept="image/*" required></div>' +
         '<div class="form-group"><label>Catatan * (Wajib)</label><input type="text" id="byr-catatan" required placeholder="Misal: Pembayaran a.n. Budi bulan ' + esc(formatNamaBulan(t.periode)) + '"></div>' +
         '<button type="submit" class="btn btn-primary btn-block" id="btn-submit-bayar">Kirim Konfirmasi Pembayaran</button></form>';
       bukaModal('Pembayaran Iuran & Konfirmasi', html);
@@ -4112,9 +4112,15 @@
         waWindow = window.open('about:blank', '_blank');
       } catch (errWin) { }
 
-      bacaFileBase64(fileInput).then(function (fileObj) {
+      const idTagihanBayar = document.getElementById('byr-tagihan').value;
+      const tagihanBayar = (STATE.cache.simpleTagihanWargaAktif || []).concat(STATE.cache.pilihanTagihanBayar || [])
+        .find(function (t) { return t.id === idTagihanBayar; }) || {};
+
+      // Foto dikecilkan di HP dulu: cepat terkirim dan hemat Google Drive
+      kompresGambarKeDataUrl(fileInput.files[0], 1800, 0.8).then(function (fileObj) {
         return api('iuran.kirimKonfirmasi', {
-          idTagihan: document.getElementById('byr-tagihan').value,
+          idTagihan: idTagihanBayar,
+          idKeluarga: tagihanBayar.idKeluarga || '',
           periodeBayar: bulanVal,
           nominalBayar: document.getElementById('byr-nom').value,
           metode: document.getElementById('byr-metode').value,

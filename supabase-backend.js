@@ -243,7 +243,7 @@
     return json.data;
   }
 
-  async function unggahFotoKeDrive(base64, namaFile, mimeType, subFolder) {
+  async function unggahFotoKeDrive(base64, namaFile, mimeType, subFolder, tagihan) {
     if (!base64) return { fileId: '', urlDrive: '', cdnUrl: '' };
     const sesi = await ambilSesiPengurus();
     const accessToken = sesi ? sesi.accessToken : '';
@@ -253,6 +253,8 @@
         namaFile: namaFile,
         mimeType: mimeType || 'image/jpeg',
         subFolder: subFolder,
+        idTagihan: tagihan ? tagihan.idTagihan : '',
+        idKeluarga: tagihan ? tagihan.idKeluarga : '',
         supabaseAccessToken: accessToken
       });
     } catch (errBridge) {
@@ -1619,7 +1621,8 @@
         data.buktiBase64,
         data.buktiNamaFile || ('bukti-' + (data.periodeBayar || tanggalHariIni()) + '.jpg'),
         data.buktiMimeType || 'image/jpeg',
-        'BuktiPembayaran'
+        'BuktiPembayaran',
+        { idTagihan: String(data.idTagihan), idKeluarga: String(data.idKeluarga || '') }
       );
 
       // Status, sisa tagihan, dan nominal diperiksa ulang di database
