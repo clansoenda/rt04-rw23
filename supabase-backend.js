@@ -69,6 +69,13 @@
     return (prefix || 'ID') + '-' + ts + rand;
   }
 
+  // Database menyimpan jam UTC; tampilkan sebagai jam WIB "2027-01-01 03:46:05"
+  function waktuWib(iso) {
+    const d = new Date(iso || '');
+    if (!iso || isNaN(d)) return iso || '';
+    return new Date(d.getTime() + 7 * 3600 * 1000).toISOString().substring(0, 19).replace('T', ' ');
+  }
+
   function tanggalHariIni() {
     const now = new Date();
     const jkt = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
@@ -1583,8 +1590,8 @@
           statusVerifikasi: b.status_verifikasi,
           catatanBendahara: b.catatan_bendahara || '',
           diverifikasiOleh: b.diverifikasi_oleh || '',
-          diverifikasiPada: b.diverifikasi_pada || '',
-          dibuatPada: b.dibuat_pada || ''
+          diverifikasiPada: waktuWib(b.diverifikasi_pada),
+          dibuatPada: waktuWib(b.dibuat_pada)
         };
       });
 
@@ -1716,16 +1723,18 @@
         statusVerifikasi: b.status_verifikasi,
         catatanBendahara: b.catatan_bendahara || '',
         diverifikasiOleh: b.diverifikasi_oleh || '',
-        diverifikasiPada: b.diverifikasi_pada || '',
+        diverifikasiPada: waktuWib(b.diverifikasi_pada),
         idKas: b.id_kas || '',
-        dibuatPada: b.dibuat_pada || '',
+        dibuatPada: waktuWib(b.dibuat_pada),
         bolehVerifikasi: ['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW'].indexOf(sesi.peran) > -1
       };
     },
 
     'iuran.verifikasi': async function (payload) {
       const user = await wajibPengurus(['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW']);
-      const setujui = keBoolean(payload.disetujui);
+      const keputusan = String((payload && payload.keputusan) || '');
+      if (['Disetujui', 'Ditolak'].indexOf(keputusan) === -1) throw new Error('Keputusan verifikasi tidak dikenali.');
+      const setujui = keputusan === 'Disetujui';
       const { data: b, error: errB } = await sb.from('pembayaran').select('*').eq('id', payload.idPembayaran).single();
       if (errB || !b) throw new Error('Data pembayaran tidak ditemukan.');
       if (b.status_verifikasi !== 'Menunggu Verifikasi') throw new Error('Pembayaran ini sudah diverifikasi sebelumnya.');
@@ -1735,18 +1744,20 @@
 
       const now = new Date().toISOString();
       if (!setujui) {
-        await sb.from('pembayaran').update({
+        const { error: errTolak } = await sb.from('pembayaran').update({
           status_verifikasi: 'Ditolak',
           catatan_bendahara: String(payload.catatanBendahara || 'Ditolak oleh Bendahara'),
           diverifikasi_oleh: user.nama,
           diverifikasi_pada: now
         }).eq('id', b.id);
+        if (errTolak) throw new Error(errTolak.message);
 
         const stPulih = tanggalHariIni() > (t.jatuh_tempo || (t.periode + '-10')) ? 'Menunggak' : 'Belum Bayar';
-        await sb.from('tagihan').update({
+        const { error: errPulih } = await sb.from('tagihan').update({
           status: keAngka(t.sisa) <= 0 ? 'Lunas' : stPulih,
           diperbarui_pada: now
         }).eq('id', t.id);
+        if (errPulih) throw new Error(errPulih.message);
 
         await catatLog(user, 'TOLAK_PEMBAYARAN', 'Iuran', b.id, 'Menolak pembayaran ' + b.id);
         return { statusVerifikasi: 'Ditolak' };
@@ -1766,7 +1777,7 @@
       if (!idKas) {
         idKas = buatId('KAS');
         const labelRumah = kk ? ((kk.blok ? ('Blok ' + kk.blok + ' ') : '') + 'No. ' + (kk.no_rumah || '-')) : '';
-        await sb.from('kas').insert({
+        const { error: errKas } = await sb.from('kas').insert({
           id: idKas,
           tanggal: tanggalHariIni(),
           jenis: 'Pemasukan',
@@ -1779,9 +1790,10 @@
           id_referensi: b.id,
           dicatat_oleh: user.nama
         });
+        if (errKas) throw new Error('Gagal mencatat ke kas: ' + errKas.message);
       }
 
-      await Promise.all([
+      const hasilSimpan = await Promise.all([
         sb.from('pembayaran').update({
           status_verifikasi: 'Disetujui',
           catatan_bendahara: String(payload.catatanBendahara || 'Disetujui & dicatat ke Kas'),
@@ -1796,6 +1808,8 @@
           diperbarui_pada: now
         }).eq('id', t.id)
       ]);
+      const gagalSimpan = hasilSimpan.find(function (r) { return r.error; });
+      if (gagalSimpan) throw new Error('Kas sudah tercatat (' + idKas + '), tetapi status gagal disimpan: ' + gagalSimpan.error.message);
 
       const noWaWarga = normWa((pr && pr.no_wa) || '');
       const pesanLunas =
@@ -1818,6 +1832,8 @@
         statusVerifikasi: 'Disetujui',
         statusTagihan: statusTagihanBaru,
         idKas: idKas,
+        namaPembayar: (kk && kk.kepala_keluarga) || '',
+        waPembayar: noWaWarga,
         waKonfirmasiLunasUrl: waLunasUrl
       };
     },
