@@ -512,7 +512,7 @@
       return {
         id: k.id, blok: k.blok || '', noRumah: k.no_rumah || '', alamat: k.alamat || '',
         rt: k.rt || '04', rw: k.rw || '23',
-        kepalaKeluarga: '', statusAktif: 'Aktif', perangkatRt: false, anggota: []
+        kepalaKeluarga: k.kepala_keluarga || '', statusAktif: 'Aktif', perangkatRt: false, anggota: []
       };
     });
     return rumah.sort(bandingkanBlokNoRumah);
@@ -848,13 +848,20 @@
     // ============================================================
     // MODUL 2 — DATA WARGA
     // ============================================================
+    'warga.penghuniRumah': async function (payload) {
+      const rows = await panggilRpc('penghuni_rumah', { p_id_keluarga: String((payload && payload.idKeluarga) || '') });
+      return (rows || []).map(function (w) {
+        return { nama: w.nama || '', hubunganKeluarga: w.hubungan || 'Anggota' };
+      });
+    },
+
     'warga.daftar': async function (filter) {
       const sesi = await ambilSesiPengurus();
       const q = String((filter && filter.cari) || '').trim().toLowerCase();
       const statusFilter = String((filter && filter.status) || '').trim();
 
       if (!adalahPeranPengurusInti(sesi)) {
-        // Pengunjung & peran CCTV: daftar rumah saja, tanpa nama penghuni
+        // Pengunjung & peran CCTV: rumah dan nama kepala keluarga; anggota dimuat per rumah
         let listPublik = await daftarRumahPublik();
         if (q) {
           listPublik = listPublik.filter(function (k) {
@@ -863,6 +870,7 @@
             const qKode = q.replace(/[\s.#-]+0*/g, '.');
             return kode === qKode || kode.indexOf(qKode) === 0 ||
               (k.blok + ' ' + k.noRumah).toLowerCase().indexOf(q) > -1 ||
+              k.kepalaKeluarga.toLowerCase().indexOf(q) > -1 ||
               k.alamat.toLowerCase().indexOf(q) > -1;
           });
         }

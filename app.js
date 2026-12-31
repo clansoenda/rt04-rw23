@@ -673,7 +673,7 @@
         '</button>' +
         '<button type="button" class="dhero-card" onclick="bukaHalaman(\'warga\')">' +
         '<div class="dhero-icon portal-tile-green">' + ICONS.warga + '</div>' +
-        '<div class="dhero-card-text"><strong>Data Warga</strong><span>Direktori blok &amp; nomor rumah</span></div>' +
+        '<div class="dhero-card-text"><strong>Data Warga</strong><span>Direktori blok, nomor rumah &amp; kepala keluarga</span></div>' +
         '</button>' +
         '<button type="button" class="dhero-card" onclick="bukaHalaman(\'iuran\')">' +
         '<div class="dhero-icon portal-tile-purple">' + ICONS.iuran + '</div>' +
@@ -1127,7 +1127,7 @@
       const inp = document.getElementById('denah-cari-input');
       const q = inp ? String(inp.value || '').trim() : '';
       if (!q) {
-        toast('Ketik kode rumah terlebih dahulu, misal E1.1 atau D2.10.', 'info');
+        toast('Ketik kode rumah (misal E1.1) atau nama kepala keluarga terlebih dahulu.', 'info');
         return;
       }
       pastikanDataWargaDenah().then(function (d) {
@@ -1213,7 +1213,7 @@
         '<form class="denah-search-box" onsubmit="submitCariRumahDenah(event)">' +
         '<div class="denah-search-pill">' +
         '<svg class="denah-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
-        '<input type="text" id="denah-cari-input" autocomplete="off" placeholder="' + (adalahPengurusInti() ? 'Cari rumah / nama (cth: E1.1)...' : 'Cari nomor rumah (cth: E1.1)...') + '" oninput="ketikCariDenah(this.value)">' +
+        '<input type="text" id="denah-cari-input" autocomplete="off" placeholder="' + 'Cari rumah / nama (cth: E1.1)...' + '" oninput="ketikCariDenah(this.value)">' +
         '<button type="submit" class="btn btn-primary btn-sm denah-search-submit">Cari</button>' +
         '</div>' +
         '<div id="denah-saran-list" class="denah-saran-list"></div>' +
@@ -2797,29 +2797,35 @@
 
         if (d.modePublik) {
           document.getElementById('page-title').textContent = 'Data Warga';
-          document.getElementById('page-subtitle').textContent = 'Daftar blok, nomor rumah, dan alamat';
-          const toolbarPublik = '<div class="notice" style="margin-bottom:12px;">Nama penghuni hanya dapat dilihat oleh pengurus.</div>' +
-            '<div class="toolbar"><div class="toolbar-filters">' +
-            '<input type="text" id="filter-warga-cari" placeholder="Cari blok / no rumah..." value="' + esc(cariVal) + '">' +
+          document.getElementById('page-subtitle').textContent = 'Daftar blok, nomor rumah, alamat, dan kepala keluarga';
+          const toolbarPublik = '<div class="toolbar"><div class="toolbar-filters">' +
+            '<input type="text" id="filter-warga-cari" placeholder="Cari blok / no rumah / nama..." value="' + esc(cariVal) + '">' +
             '<button class="btn btn-secondary btn-sm" onclick="terapkanFilterWarga()">Cari</button>' +
             '</div></div>';
           const kosongPublik = cariVal ? 'Rumah tidak ditemukan.' : 'Belum ada data rumah.';
 
+          const tombolKepala = function (k) {
+            if (!k.kepalaKeluarga) return '';
+            return '<button type="button" onclick="bukaDetailAnggotaKeluarga(\'' + esc(k.id) + '\')" title="Klik untuk melihat anggota keluarga" style="border:none;background:transparent;padding:0;color:#14532d;font-weight:700;font-size:inherit;cursor:pointer;text-align:left;">' + esc(k.kepalaKeluarga) + '</button>';
+          };
           const mobilePublikCards = d.keluarga.map(function (k) {
-            return '<div class="m-card"><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') + '</div>' +
-              '<div class="m-card-sub">' + esc(k.alamat || '-') + ' &bull; RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</div></div>';
+            return '<div class="m-card"><div class="m-card-title">' + (k.blok ? ('Blok ' + esc(k.blok) + ' • ') : '') + 'No. ' + esc(k.noRumah || '-') +
+              (k.kepalaKeluarga ? (' — ' + tombolKepala(k)) : '') + '</div>' +
+              '<div class="m-card-sub">' + esc(k.alamat || '-') + ' &bull; RT ' + esc(k.rt) + '/RW ' + esc(k.rw) +
+              (k.kepalaKeluarga ? ' &bull; <em>Ketuk nama untuk lihat anggota</em>' : '') + '</div></div>';
           }).join('');
 
           const tablePublik = '<div class="table-wrap desktop-only"><table><thead><tr>' +
-            '<th>Blok</th><th>No Rumah</th><th>Alamat</th>' +
+            '<th>Blok</th><th>No Rumah</th><th>Kepala Keluarga</th><th>Alamat</th>' +
             '</tr></thead><tbody>' +
             (d.keluarga.length ? d.keluarga.map(function (k) {
               return '<tr>' +
                 '<td><strong>' + esc(k.blok || '-') + '</strong></td>' +
                 '<td><strong>' + esc(k.noRumah || '-') + '</strong></td>' +
+                '<td>' + (tombolKepala(k) || '-') + '</td>' +
                 '<td>' + esc(k.alamat || '-') + '<br><span style="font-size:11.5px;color:#6b7280">RT ' + esc(k.rt) + '/RW ' + esc(k.rw) + '</span></td>' +
                 '</tr>';
-            }).join('') : '<tr><td colspan="3" style="text-align:center;color:#6b7280">' + kosongPublik + '</td></tr>') +
+            }).join('') : '<tr><td colspan="4" style="text-align:center;color:#6b7280">' + kosongPublik + '</td></tr>') +
             '</tbody></table></div>' +
             '<div class="m-list mobile-only">' + (mobilePublikCards || '<div style="text-align:center;color:#6b7280;padding:16px 0">' + kosongPublik + '</div>') + '</div>';
 
@@ -2980,6 +2986,28 @@
       const d = STATE.cache.warga || {};
       if (!daftarKk || !daftarKk.length) return;
 
+      // Pengunjung: anggota keluarga baru dimuat untuk rumah yang diklik
+      const perluMuat = d.modePublik ? daftarKk.filter(function (k) { return k.kepalaKeluarga && !k.anggotaDimuat; }) : [];
+      if (perluMuat.length) {
+        bukaModal('Anggota Keluarga', '<div class="notice" id="muat-penghuni">Memuat anggota keluarga...</div>', { kompak: true });
+        const penanda = document.getElementById('muat-penghuni');
+        const masihTerbuka = function () {
+          return penanda.isConnected && !document.getElementById('modal-backdrop').classList.contains('hidden');
+        };
+        Promise.all(perluMuat.map(function (k) {
+          return api('warga.penghuniRumah', { idKeluarga: k.id }).then(function (anggota) {
+            k.anggota = anggota;
+            k.anggotaDimuat = true;
+          });
+        })).then(function () {
+          if (masihTerbuka()) tampilkanModalDaftarKeluarga(daftarKk);
+        }).catch(function (err) {
+          if (masihTerbuka()) tutupModal();
+          toast(err.message || 'Gagal memuat anggota keluarga.', 'error');
+        });
+        return;
+      }
+
       let totalAnggota = 0;
       const htmlBlokList = daftarKk.map(function (kk, idxKk) {
         const kosong = kk.statusAktif === 'Rumah Kosong';
@@ -3005,7 +3033,7 @@
         const headerInfo =
           '<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin-bottom:8px;' + (idxKk > 0 ? 'margin-top:10px;' : '') + '">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
-          '<div style="font-weight:700;font-size:13px;color:#111827;line-height:1.3;">' + esc(labelRumah) + (d.modePublik ? '' : (' — ' + esc(namaKkTampil))) + '</div>' +
+          '<div style="font-weight:700;font-size:13px;color:#111827;line-height:1.3;">' + esc(labelRumah) + (d.modePublik && !kk.kepalaKeluarga ? '' : (' — ' + esc(namaKkTampil))) + '</div>' +
           (kosong
             ? '<span class="badge badge-yellow" style="font-size:10.5px;padding:2px 7px;">Rumah Kosong</span>'
             : (kk.perangkatRt ? '<span class="badge badge-blue" style="font-size:10.5px;padding:2px 7px;">Perangkat RT</span>' : '')) +
@@ -3014,9 +3042,7 @@
           (!d.modePublik && !kosong && kk.noKk ? ('<div style="font-size:11.5px;color:#14532d;margin-top:3px;font-weight:600;">No KK: ' + esc(kk.noKk) + '</div>') : '') +
           '</div>';
 
-        const listHtml = d.modePublik
-          ? '<div style="color:#6b7280;font-size:12px;padding:6px 0;">Nama penghuni hanya dapat dilihat oleh pengurus.</div>'
-          : kosong
+        const listHtml = kosong
           ? '<div style="color:#6b7280;font-size:12px;padding:7px 9px;background:#fffbeb;border:1px solid #fde68a;border-radius:7px;">Rumah ini berstatus <strong>Rumah Kosong</strong> (belum berpenghuni).</div>'
           : (anggota.length
             ? anggota.map(function (a, i) {
@@ -3040,7 +3066,7 @@
 
       const tombolTutup = '<button type="button" class="btn btn-secondary btn-sm" style="width:100%;margin-top:8px;justify-content:center;" onclick="tutupModal()">Tutup</button>';
 
-      const judulModal = d.modePublik ? 'Informasi Rumah' : (daftarKk.length === 1 && daftarKk[0].statusAktif === 'Rumah Kosong')
+      const judulModal = (d.modePublik && !totalAnggota) ? 'Informasi Rumah' : (daftarKk.length === 1 && daftarKk[0].statusAktif === 'Rumah Kosong')
         ? 'Informasi Rumah (Rumah Kosong)'
         : ('Anggota Keluarga (' + totalAnggota + ' Orang)');
 

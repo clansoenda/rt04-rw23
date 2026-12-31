@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rt04-rw23-pwa-v49';
+const CACHE_NAME = 'rt04-rw23-pwa-v50';
 const STATIC_ASSETS = [
   './',
   './index.html',
