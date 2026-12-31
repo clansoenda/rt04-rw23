@@ -480,7 +480,44 @@
     return hariIni > jatuhTempo ? 'Menunggak' : 'Belum Bayar';
   }
 
+  // ============================================================
+  // DATA UNTUK PENGUNJUNG: hanya lewat fungsi publik tanpa nama warga
+  // ============================================================
+  async function panggilRpc(nama, argumen) {
+    const { data, error } = await sb.rpc(nama, argumen || {});
+    if (error) throw new Error(error.message);
+    return data;
+  }
+
+  async function bacaTagihanUntukHitungan(pengurusInti) {
+    if (!pengurusInti) return (await panggilRpc('tagihan_anonim')) || [];
+    const { data, error } = await sb.from('tagihan').select('*');
+    if (error) throw new Error(error.message);
+    return data || [];
+  }
+
+  function bentukInfoQris(p) {
+    return {
+      qrisUrl: p.qris_url || '',
+      qrisImageSrc: p.qris_url ? bentukCdnDrive(p.qris_url) : '',
+      namaMerchant: p.qris_nama_merchant || 'QRIS Resmi RT 04 / RW 23',
+      catatan: p.qris_catatan || 'Setelah transfer/scan QRIS, unggah bukti pembayaran agar Bendahara dapat mencocokkan mutasi.'
+    };
+  }
+
+  async function daftarRumahPublik() {
+    const rumah = ((await panggilRpc('rumah_publik')) || []).map(function (k) {
+      return {
+        id: k.id, blok: k.blok || '', noRumah: k.no_rumah || '', alamat: k.alamat || '',
+        rt: k.rt || '04', rw: k.rw || '23',
+        kepalaKeluarga: '', statusAktif: 'Aktif', perangkatRt: false, anggota: []
+      };
+    });
+    return rumah.sort(bandingkanBlokNoRumah);
+  }
+
   async function hitungRekapSetorRwInternal(filter) {
+    const pengurusInti = adalahPeranPengurusInti(await ambilSesiPengurus());
     const p = await bacaPengaturanMap();
     const saldoLama = keAngka(p.saldo_awal_kas || 0);
     const tarifSetorRw = p.tarif_setor_rw !== undefined && p.tarif_setor_rw !== '' ? keAngka(p.tarif_setor_rw) : 18500;
@@ -488,10 +525,10 @@
     const periodeFilter = String((filter && filter.periode) || '').trim();
     const tahunFilter = String((filter && filter.tahun) || '').trim();
 
-    const [{ data: jenisList }, { data: tagihanList }, { data: kkList }] = await Promise.all([
+    const [{ data: jenisList }, tagihanList, { data: kkList }] = await Promise.all([
       sb.from('jenis_iuran').select('*'),
-      sb.from('tagihan').select('*'),
-      sb.from('keluarga').select('id, blok, no_rumah, kepala_keluarga')
+      bacaTagihanUntukHitungan(pengurusInti),
+      pengurusInti ? sb.from('keluarga').select('id, blok, no_rumah, kepala_keluarga') : { data: [] }
     ]);
 
     const kkMap = {};
@@ -693,11 +730,13 @@
     'dashboard.ringkasan': async function () {
       const hariIni = tanggalHariIni();
       const perIni = periodeSekarang();
-      const [p, { data: kkList }, { data: wargaList }, { data: tagihanList }, { data: kasList }, { data: pgmList }, { data: agdList }, rekapRw] = await Promise.all([
+      const pengurusInti = adalahPeranPengurusInti(await ambilSesiPengurus());
+      const [p, { data: kkList }, { data: wargaList }, statistik, tagihanList, { data: kasList }, { data: pgmList }, { data: agdList }, rekapRw] = await Promise.all([
         bacaPengaturanMap(),
-        sb.from('keluarga').select('*'),
-        sb.from('warga').select('*'),
-        sb.from('tagihan').select('*'),
+        pengurusInti ? sb.from('keluarga').select('*') : { data: [] },
+        pengurusInti ? sb.from('warga').select('*') : { data: [] },
+        pengurusInti ? null : panggilRpc('statistik_publik'),
+        bacaTagihanUntukHitungan(pengurusInti),
         sb.from('kas').select('*'),
         sb.from('pengumuman').select('*').order('dibuat_pada', { ascending: false }).limit(5),
         sb.from('agenda').select('*').gte('tanggal', hariIni).order('tanggal', { ascending: true }).limit(5),
@@ -708,6 +747,12 @@
       (kkList || []).forEach(function (k) { kkMap[k.id] = k; });
       const kkAktif = (kkList || []).filter(function (k) { return k.status_aktif === 'Aktif'; });
       const wrgAktif = (wargaList || []).filter(function (w) { return w.status_aktif === 'Aktif'; });
+      const jumlah = statistik || {
+        kk_aktif: kkAktif.length,
+        warga_aktif: wrgAktif.length,
+        laki: wrgAktif.filter(function (w) { return w.jenis_kelamin === 'L'; }).length,
+        perempuan: wrgAktif.filter(function (w) { return w.jenis_kelamin === 'P'; }).length
+      };
 
       let iuranLunas = 0;
       let iuranBelumBayar = 0;
@@ -716,7 +761,8 @@
 
       (tagihanList || []).forEach(function (t) {
         const kk = kkMap[t.id_keluarga];
-        if (kk && kk.perangkat_rt && keAngka(t.sisa) > 0 && t.status !== 'Lunas') return;
+        const perangkatRt = pengurusInti ? (kk && kk.perangkat_rt) : t.perangkat_rt;
+        if (perangkatRt && keAngka(t.sisa) > 0 && t.status !== 'Lunas') return;
         const st = hitungStatusTagihan(t, hariIni);
         if (String(t.periode || '').substring(0, 7) === perIni) {
           if (st === 'Lunas') iuranLunas++;
@@ -771,13 +817,13 @@
         periode: perIni,
         ringkasan: {
           periodeIni: perIni,
-          jumlahKk: kkAktif.length,
-          totalKeluargaAktif: kkAktif.length,
+          jumlahKk: jumlah.kk_aktif,
+          totalKeluargaAktif: jumlah.kk_aktif,
           targetTotalRumah: keAngka(p.total_rumah || 97),
-          jumlahWarga: wrgAktif.length,
-          totalWargaAktif: wrgAktif.length,
-          wargaLaki: wrgAktif.filter(function (w) { return w.jenis_kelamin === 'L'; }).length,
-          wargaPerempuan: wrgAktif.filter(function (w) { return w.jenis_kelamin === 'P'; }).length,
+          jumlahWarga: jumlah.warga_aktif,
+          totalWargaAktif: jumlah.warga_aktif,
+          wargaLaki: jumlah.laki,
+          wargaPerempuan: jumlah.perempuan,
           saldoKas: saldoBersih,
           kasUangLama: keAngka(p.kas_uang_lama || 0),
           iuranKeamanan: rekapRw.iuranKeamanan,
@@ -805,57 +851,28 @@
       const q = String((filter && filter.cari) || '').trim().toLowerCase();
       const statusFilter = String((filter && filter.status) || '').trim();
 
+      if (!adalahPeranPengurusInti(sesi)) {
+        // Pengunjung & peran CCTV: daftar rumah saja, tanpa nama penghuni
+        let listPublik = await daftarRumahPublik();
+        if (q) {
+          listPublik = listPublik.filter(function (k) {
+            // "E1.1", "e1 01", dan "E1 #01" dianggap sama
+            const kode = (k.blok + '.' + k.noRumah.replace(/^[#\s0]+/, '')).toLowerCase();
+            const qKode = q.replace(/[\s.#-]+0*/g, '.');
+            return kode === qKode || kode.indexOf(qKode) === 0 ||
+              (k.blok + ' ' + k.noRumah).toLowerCase().indexOf(q) > -1 ||
+              k.alamat.toLowerCase().indexOf(q) > -1;
+          });
+        }
+        return { modePublik: true, keluarga: listPublik, warga: [], bolehEdit: false };
+      }
+
       const [{ data: kkRows, error: errKk }, { data: wrgRows, error: errWrg }] = await Promise.all([
         sb.from('keluarga').select('*'),
         sb.from('warga').select('*')
       ]);
       if (errKk) throw new Error(errKk.message);
       if (errWrg) throw new Error(errWrg.message);
-
-      if (!adalahPeranPengurusInti(sesi)) {
-        // Mode Publik / Peran CCTV (NIK/KK/WA di tabel *_pribadi 100% tertutup oleh RLS)
-        const anggotaByKk = {};
-        (wrgRows || []).forEach(function (w) {
-          if (w.status_aktif !== 'Aktif') return;
-          if (!anggotaByKk[w.id_keluarga]) anggotaByKk[w.id_keluarga] = [];
-          anggotaByKk[w.id_keluarga].push({
-            nama: w.nama || '',
-            hubunganKeluarga: w.hubungan_keluarga || 'Anggota'
-          });
-        });
-
-        let listPublik = (kkRows || []).filter(function (k) {
-          return k.status_aktif === 'Aktif' || k.status_aktif === 'Rumah Kosong';
-        }).map(function (k) {
-          const kosong = k.status_aktif === 'Rumah Kosong';
-          return {
-            id: k.id,
-            blok: k.blok || '',
-            noRumah: k.no_rumah || '',
-            alamat: k.alamat || '',
-            rt: k.rt || '04',
-            rw: k.rw || '23',
-            kepalaKeluarga: kosong ? 'Rumah Kosong' : (k.kepala_keluarga || ''),
-            statusAktif: k.status_aktif || 'Aktif',
-            perangkatRt: kosong ? false : Boolean(k.perangkat_rt),
-            anggota: kosong ? [] : (anggotaByKk[k.id] || [])
-          };
-        });
-
-        if (q) {
-          listPublik = listPublik.filter(function (k) {
-            const cocokAnggota = (k.anggota || []).some(function (a) { return a.nama.toLowerCase().indexOf(q) > -1; });
-            return k.kepalaKeluarga.toLowerCase().indexOf(q) > -1 ||
-              k.noRumah.toLowerCase().indexOf(q) > -1 ||
-              k.blok.toLowerCase().indexOf(q) > -1 ||
-              k.alamat.toLowerCase().indexOf(q) > -1 ||
-              k.statusAktif.toLowerCase().indexOf(q) > -1 ||
-              cocokAnggota;
-          });
-        }
-        listPublik.sort(bandingkanBlokNoRumah);
-        return { modePublik: true, keluarga: listPublik, warga: [], bolehEdit: false };
-      }
 
       // Mode Pengurus Terautentikasi: ambil pula data sensitif dari tabel *_pribadi
       const [{ data: kkPrib }, { data: wrgPrib }] = await Promise.all([
@@ -1414,6 +1431,30 @@
       const hariIni = tanggalHariIni();
 
       const pengurusInti = adalahPeranPengurusInti(sesi);
+      if (!pengurusInti) {
+        // Pengunjung: tidak ada daftar tagihan. Tagihan dimuat per rumah lewat iuran.tagihanRumah.
+        const [pPublik, rumah, anonim] = await Promise.all([
+          bacaPengaturanMap(), daftarRumahPublik(), panggilRpc('tagihan_anonim')
+        ]);
+        const periodeAda = {};
+        (anonim || []).forEach(function (t) {
+          if (!t.perangkat_rt && keAngka(t.sisa) > 0 && ['Lunas', 'Menunggu Verifikasi'].indexOf(t.status) === -1) {
+            periodeAda[String(t.periode || '').substring(0, 7)] = true;
+          }
+        });
+        return {
+          modePublik: true,
+          rumahPublik: rumah,
+          periodePublik: Object.keys(periodeAda).filter(Boolean).sort(),
+          tagihan: [],
+          belumLunasPerKk: {},
+          pembayaran: [],
+          infoQris: bentukInfoQris(pPublik),
+          izinkanBayarSebagian: keBoolean(pPublik.izinkan_bayar_sebagian),
+          bolehLihatRiwayat: false,
+          bolehKelola: false
+        };
+      }
       const queries = [
         bacaPengaturanMap(),
         sb.from('keluarga').select('*'),
@@ -1537,29 +1578,36 @@
         };
       });
 
-      const qrisSrc = p.qris_url ? bentukCdnDrive(p.qris_url) : '';
       return {
         tagihan: hasil,
         belumLunasPerKk: belumLunasPerKk,
         pembayaran: pembayaran,
-        infoQris: {
-          qrisUrl: p.qris_url || '',
-          qrisImageSrc: qrisSrc,
-          namaMerchant: p.qris_nama_merchant || 'QRIS Resmi RT 04 / RW 23',
-          catatan: p.qris_catatan || 'Setelah transfer/scan QRIS, unggah bukti pembayaran agar Bendahara dapat mencocokkan mutasi.'
-        },
+        infoQris: bentukInfoQris(p),
         izinkanBayarSebagian: keBoolean(p.izinkan_bayar_sebagian),
         bolehLihatRiwayat: Boolean(sesi),
         bolehKelola: Boolean(sesi && ['Administrator', 'Ketua RW', 'Ketua RT', 'Bendahara'].indexOf(sesi.peran) > -1)
       };
     },
 
+    'iuran.tagihanRumah': async function (payload) {
+      const hariIni = tanggalHariIni();
+      const rows = await panggilRpc('tagihan_rumah', { p_id_keluarga: String((payload && payload.idKeluarga) || '') });
+      return (rows || []).map(function (t) {
+        return {
+          id: t.id,
+          idKeluarga: t.id_keluarga,
+          namaIuran: t.nama_iuran,
+          periode: String(t.periode || '').substring(0, 7),
+          nominal: keAngka(t.nominal),
+          terbayar: keAngka(t.terbayar),
+          sisa: keAngka(t.sisa),
+          status: hitungStatusTagihan(t, hariIni)
+        };
+      });
+    },
+
     'iuran.kirimKonfirmasi': async function (data) {
       if (!data || !data.idTagihan) throw new Error('Pilih tagihan terlebih dahulu.');
-      const { data: t, error: errT } = await sb.from('tagihan').select('*').eq('id', data.idTagihan).single();
-      if (errT || !t) throw new Error('Tagihan tidak ditemukan.');
-      if (keAngka(t.sisa) <= 0 || t.status === 'Lunas') throw new Error('Tagihan ini sudah lunas.');
-
       const nominal = keAngka(data.nominalBayar);
       if (nominal <= 0) throw new Error('Nominal pembayaran harus lebih dari Rp0.');
       if (!data.buktiBase64) throw new Error('Bukti pembayaran wajib diunggah.');
@@ -1569,38 +1617,28 @@
       // Unggah bukti transfer ke Google Drive (folder BuktiPembayaran)
       const up = await unggahFotoKeDrive(
         data.buktiBase64,
-        data.buktiNamaFile || ('bukti-' + t.periode + '.jpg'),
+        data.buktiNamaFile || ('bukti-' + (data.periodeBayar || tanggalHariIni()) + '.jpg'),
         data.buktiMimeType || 'image/jpeg',
         'BuktiPembayaran'
       );
 
-      const idByr = buatId('BYR');
-      const { error: errIns } = await sb.from('pembayaran').insert({
-        id: idByr,
-        id_tagihan: t.id,
-        id_keluarga: t.id_keluarga,
-        periode: t.periode,
-        nominal_bayar: nominal,
-        metode: data.metode || 'QRIS',
-        referensi_transaksi: String(data.referensiTransaksi || '').trim(),
-        bukti_url: up.urlDrive || up.cdnUrl || '',
-        catatan_warga: catatan,
-        status_verifikasi: 'Menunggu Verifikasi',
-        id_kas: '',
-        diverifikasi_oleh: ''
+      // Status, sisa tagihan, dan nominal diperiksa ulang di database
+      const t = await panggilRpc('kirim_konfirmasi_bayar', {
+        p_id_tagihan: String(data.idTagihan),
+        p_nominal: nominal,
+        p_metode: data.metode || 'QRIS',
+        p_referensi: String(data.referensiTransaksi || '').trim(),
+        p_bukti_url: up.urlDrive || up.cdnUrl || '',
+        p_catatan: catatan
       });
-      if (errIns) throw new Error(errIns.message);
+      const idByr = t.id;
+      const p = await bacaPengaturanMap();
 
-      const [{ data: kk }, p] = await Promise.all([
-        sb.from('keluarga').select('kepala_keluarga, blok, no_rumah').eq('id', t.id_keluarga).maybeSingle(),
-        bacaPengaturanMap()
-      ]);
-
-      const labelRumah = kk ? ((kk.blok ? (kk.blok + ' ') : '') + (kk.no_rumah || '-')) : '-';
+      const labelRumah = (t.blok ? (t.blok + ' ') : '') + (t.no_rumah || '-');
       const pesanWa =
         '*KONFIRMASI PEMBAYARAN IURAN ' + (p.nama_rt || 'RT 04') + '*\n\n' +
         'ID Konfirmasi: ' + idByr + '\n' +
-        'Warga: ' + ((kk && kk.kepala_keluarga) || '-') + ' (' + labelRumah + ')\n' +
+        'Rumah: ' + labelRumah + '\n' +
         'Jenis Iuran: ' + t.nama_iuran + ' (' + formatPeriodeIndo(t.periode) + ')\n' +
         'Nominal: ' + formatRupiah(nominal) + '\n' +
         'Catatan: ' + catatan + '\n\n' +
@@ -1722,7 +1760,7 @@
           tanggal: tanggalHariIni(),
           jenis: 'Pemasukan',
           kategori: t.nama_iuran || 'Keamanan',
-          keterangan: (t.nama_iuran || 'Iuran') + ' (' + formatPeriodeIndo(t.periode) + ') — ' + ((kk && kk.kepala_keluarga) || '-') + (labelRumah ? (' (' + labelRumah + ')') : ''),
+          keterangan: (t.nama_iuran || 'Iuran') + ' (' + formatPeriodeIndo(t.periode) + ')' + (labelRumah ? (' — ' + labelRumah) : ''),
           nominal: nomBayar,
           rt: t.rt || '04',
           rw: t.rw || '23',
@@ -1793,7 +1831,7 @@
         tanggal: tanggalHariIni(),
         jenis: 'Pemasukan',
         kategori: t.nama_iuran || 'Keamanan',
-        keterangan: (t.nama_iuran || 'Iuran') + ' Tunai (' + formatPeriodeIndo(t.periode) + ') — ' + ((kk && kk.kepala_keluarga) || '-'),
+        keterangan: (t.nama_iuran || 'Iuran') + ' Tunai (' + formatPeriodeIndo(t.periode) + ')' + (kk ? (' — ' + (kk.blok ? ('Blok ' + kk.blok + ' ') : '') + 'No. ' + (kk.no_rumah || '-')) : ''),
         nominal: nom,
         rt: t.rt || '04',
         rw: t.rw || '23',
