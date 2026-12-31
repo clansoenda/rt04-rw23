@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rt04-rw23-pwa-v43';
+const CACHE_NAME = 'rt04-rw23-pwa-v44';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -44,6 +44,24 @@ self.addEventListener('activate', function (event) {
 // Network-first: selalu ambil versi terbaru jika online, fallback ke cache jika offline
 self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  // Siaran CCTV, Supabase, dan CDN tidak perlu lewat service worker
+  if (url.origin !== self.location.origin) return;
+  // Gambar jarang berubah: ambil dari HP dulu agar halaman cepat terbuka.
+  // Jika mengganti gambar, naikkan CACHE_NAME.
+  if (/\.(jpe?g|png|webp)$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(function (cache) {
+        return cache.match(event.request).then(function (ada) {
+          return ada || fetch(event.request).then(function (res) {
+            if (res && res.status === 200) cache.put(event.request, res.clone());
+            return res;
+          });
+        });
+      })
+    );
+    return;
+  }
   event.respondWith(
     fetch(event.request)
       .then(function (res) {

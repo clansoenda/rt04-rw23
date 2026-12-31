@@ -341,25 +341,36 @@
       return !STATE.user || STATE.user.peran === 'Publik';
     }
 
+    function adalahPengurusInti() {
+      return !adalahModePublik() && ['Warga', 'CCTV'].indexOf(STATE.user.peran) === -1;
+    }
+
+    function bolehAksesMenuCctv() {
+      return !adalahModePublik() && STATE.user.peran !== 'Warga';
+    }
+
     function daftarMenuSesuaiPeran(peran) {
       const adalahPublik = !peran || peran === 'Publik';
-      const publikAtauWarga = adalahPublik || peran === 'Warga';
+      const adalahCctv = peran === 'CCTV';
+      const pengurusInti = !adalahPublik && peran !== 'Warga' && !adalahCctv;
       const menu = [
         { id: 'beranda', label: 'Beranda', icon: ICONS.beranda },
         { id: 'warga', label: peran === 'Warga' ? 'Data Keluarga' : 'Data Warga', icon: ICONS.warga },
         { id: 'iuran', label: 'Iuran & QRIS', icon: ICONS.iuran }
       ];
-      if (!publikAtauWarga) {
+      if (pengurusInti) {
         menu.push({ id: 'whatsapp', label: 'WhatsApp', icon: ICONS.whatsapp });
       }
       menu.push({ id: 'kas', label: 'Kas RT/RW', icon: ICONS.kas });
-      if (!publikAtauWarga) {
+      if (pengurusInti) {
         menu.push({ id: 'setorrw', label: 'Setor RW & Honor', icon: ICONS.setorrw });
       }
       menu.push({ id: 'informasi', label: 'Pengumuman & Agenda', icon: ICONS.informasi });
       // Modul Surat Pengantar, Pengaduan, dan Inventaris dinonaktifkan sementara untuk semua peran
-      if (!publikAtauWarga) {
+      if (pengurusInti || adalahCctv) {
         menu.push({ id: 'cctv', label: 'CCTV Lingkungan', icon: ICONS.cctv });
+      }
+      if (pengurusInti) {
         menu.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
       }
       return menu;
@@ -454,7 +465,8 @@
         return;
       }
       navWrap.style.display = '';
-      var adalahAdmin = !adalahModePublik() && STATE.user && STATE.user.peran !== 'Warga';
+      var pengurusInti = adalahPengurusInti();
+      var sudahLogin = !adalahModePublik() && STATE.user && STATE.user.peran !== 'Warga';
       var daftar = [
         { id: 'denah', label: 'Denah', icon: ICONS.denah },
         { id: 'warga', label: 'Data Warga', icon: ICONS.warga },
@@ -464,11 +476,11 @@
         { id: 'photo', label: 'Photo', icon: ICONS.photo },
         { id: 'cctv', label: 'CCTV', icon: ICONS.cctv }
       ];
-      if (adalahAdmin) {
+      if (pengurusInti) {
         daftar.push({ id: 'whatsapp', label: 'Pengingat WA', icon: ICONS.whatsapp });
         daftar.push({ id: 'setorrw', label: 'Setor RW', icon: ICONS.setorrw });
         daftar.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
-      } else {
+      } else if (!sudahLogin) {
         daftar.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
       }
 
@@ -479,8 +491,8 @@
           m.icon + '<span>' + esc(m.label) + '</span></button>';
       }).join('');
 
-      var kananUser = adalahAdmin
-        ? ('<button type="button" class="dnav-pill dnav-logout" onclick="keluarAplikasi()" title="Keluar sesi pengurus">Keluar (' + esc(STATE.user.nama) + ')</button>')
+      var kananUser = sudahLogin
+        ? ('<button type="button" class="dnav-pill dnav-logout" onclick="keluarAplikasi()" title="Keluar sesi">Keluar (' + esc(STATE.user.nama) + ')</button>')
         : '';
 
       navWrap.innerHTML =
@@ -530,10 +542,20 @@
         toast('Menu ini sedang dinonaktifkan sementara.', 'error');
         idMenu = 'beranda';
       }
-      // Route Guard: cegah akses rute terproteksi jika belum terautentikasi sebagai Pengurus / Admin
-      if (RUTE_TERPROTEKSI_PENGURUS.indexOf(idMenu) > -1 && (adalahModePublik() || STATE.user.peran === 'Warga')) {
-        bukaModalLogin(idMenu);
+      // Route Guard: pisahkan rute khusus Pengurus Inti vs rute CCTV (boleh Pengurus Inti & peran CCTV)
+      if (idMenu === 'cctv' && !bolehAksesMenuCctv()) {
+        bukaModalLogin('cctv');
         return;
+      }
+      if (['pengaturan', 'whatsapp', 'setorrw'].indexOf(idMenu) > -1) {
+        if (adalahModePublik() || STATE.user.peran === 'Warga') {
+          bukaModalLogin(idMenu);
+          return;
+        }
+        if (!adalahPengurusInti()) {
+          toast('Akun peran CCTV hanya memiliki izin untuk memantau Live CCTV.', 'error');
+          idMenu = 'cctv';
+        }
       }
       if (!dariPopState && STATE.menuAktif !== idMenu) {
         try { window.history.pushState({ menu: idMenu }, ''); } catch (e) { }
@@ -542,6 +564,7 @@
       if (idMenu !== 'cctv' && typeof bersihkanPlayerCctv === 'function') bersihkanPlayerCctv();
       document.body.classList.toggle('mode-beranda-penuh', idMenu === 'beranda');
       document.body.classList.toggle('halaman-denah', idMenu === 'denah');
+      document.body.classList.toggle('halaman-cctv', idMenu === 'cctv');
       renderDesktopTopnav(idMenu);
       terapkanHeaderMenu(idMenu);
       var backWrap = document.getElementById('floating-back-wrap');
@@ -594,8 +617,12 @@
       const posterUrl = window.GAS_API_URL
         ? './rt.jpeg'
         : 'https://clansoenda.github.io/rt04-rw23/rt.jpeg';
-      const adalahAdmin = !adalahModePublik() && STATE.user.peran !== 'Warga';
-      const aksiPengaturan = adalahAdmin ? "bukaHalaman('pengaturan')" : 'bukaModalLogin()';
+      const adalahAdmin = adalahPengurusInti();
+      const adalahUserCctv = !adalahModePublik() && STATE.user.peran === 'CCTV';
+      const punyaBarSesi = adalahAdmin || adalahUserCctv;
+      const aksiPengaturan = adalahAdmin
+        ? "bukaHalaman('pengaturan')"
+        : (adalahUserCctv ? "bukaModalLogin('pengaturan')" : 'bukaModalLogin()');
 
       const adminQuickHtml = adalahAdmin
         ? ('<div class="portal-admin-bar"><div class="portal-admin-quick">' +
@@ -604,7 +631,13 @@
           '<button type="button" class="portal-admin-pill" onclick="bukaModalUbahSandi()"><span>Ubah Sandi</span></button>' +
           '<button type="button" class="portal-admin-pill" onclick="keluarAplikasi()" style="background:rgba(185,28,28,0.65);border-color:rgba(255,255,255,0.5);"><span>Keluar (' + esc(STATE.user.nama) + ')</span></button>' +
           '</div></div>')
-        : '';
+        : (adalahUserCctv
+          ? ('<div class="portal-admin-bar"><div class="portal-admin-quick">' +
+            '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'cctv\')">' + ICONS.cctv + '<span>Buka Live CCTV</span></button>' +
+            '<button type="button" class="portal-admin-pill" onclick="bukaModalUbahSandi()"><span>Ubah Sandi</span></button>' +
+            '<button type="button" class="portal-admin-pill" onclick="keluarAplikasi()" style="background:rgba(185,28,28,0.65);border-color:rgba(255,255,255,0.5);"><span>Keluar (' + esc(STATE.user.nama) + ')</span></button>' +
+            '</div></div>')
+          : '');
 
       const desktopAdminBar = adalahAdmin
         ? ('<div class="dhero-admin-strip">' +
@@ -614,7 +647,14 @@
           '<button type="button" class="dhero-admin-btn" onclick="bukaModalUbahSandi()"><span>Ubah Sandi</span></button>' +
           '<button type="button" class="dhero-admin-btn dhero-admin-danger" onclick="keluarAplikasi()"><span>Keluar</span></button>' +
           '</div>')
-        : '';
+        : (adalahUserCctv
+          ? ('<div class="dhero-admin-strip">' +
+            '<span class="dhero-admin-label">Akses Pantau CCTV (' + esc(STATE.user.nama) + '):</span>' +
+            '<button type="button" class="dhero-admin-btn" onclick="bukaHalaman(\'cctv\')">' + ICONS.cctv + '<span>Live CCTV</span></button>' +
+            '<button type="button" class="dhero-admin-btn" onclick="bukaModalUbahSandi()"><span>Ubah Sandi</span></button>' +
+            '<button type="button" class="dhero-admin-btn dhero-admin-danger" onclick="keluarAplikasi()"><span>Keluar</span></button>' +
+            '</div>')
+          : '');
 
       const desktopHeroPanel =
         '<div class="desktop-hero-panel">' +
@@ -671,7 +711,7 @@
 
       const html =
         '<div class="portal-desktop-shell">' +
-        '<div class="portal-home' + (adalahAdmin ? ' portal-home-admin' : '') + '">' +
+        '<div class="portal-home' + (punyaBarSesi ? ' portal-home-admin' : '') + '">' +
         '<div class="portal-canvas">' +
         '<img src="' + esc(posterUrl) + '" alt="Portal Digital RT 04 RW 23 Rindang Garden" class="portal-bg-img">' +
         '<div class="portal-menu-overlay">' +
@@ -1280,9 +1320,86 @@
       return null;
     }
 
+    // Status diambil dari video yang benar-benar bergerak, bukan dari ada/tidaknya URL gateway
+    var cctvFrameTerakhir = 0;
+    var cctvMulaiSambung = 0;
+    var cctvDitolak = false;
+
+    function aturStatusCctv(status) {
+      const pil = document.getElementById('cctv-status');
+      const ov = document.getElementById('cctv-loading-' + cctvChannelAktif);
+      if (pil) {
+        pil.className = 'cctv-status ' + status;
+        pil.textContent = status === 'live' ? 'LIVE' : (status === 'gagal' ? 'Terputus' : 'Menghubungkan');
+      }
+      if (!ov) return;
+      ov.classList.toggle('sembunyi', status === 'live');
+      ov.classList.toggle('gagal', status === 'gagal');
+    }
+
     function sembunyikanLoadingLayarCctv(chNum) {
-      const ov = document.getElementById('cctv-loading-' + chNum);
-      if (ov) ov.classList.add('sembunyi');
+      if (Number(chNum) !== Number(cctvChannelAktif)) return;
+      cctvFrameTerakhir = Date.now();
+      aturStatusCctv('live');
+    }
+
+    // Siaran hanya dibuka untuk akun Pengurus/CCTV: tukar sesi login dengan tiket sekali pakai dari gateway.
+    // Token login dikirim lewat header (bukan URL) supaya tidak tercatat di log.
+    function ambilTiketCctv(urlSiaran) {
+      const gw = new URL(urlSiaran.replace(/^ws/i, 'http')).origin;
+      const sesi = window.sbClient ? window.sbClient.auth.getSession() : Promise.resolve(null);
+      return sesi.then(function (r) {
+        const s = r && r.data && r.data.session;
+        return fetch(gw + '/tiket', { method: 'POST', headers: { Authorization: 'Bearer ' + ((s && s.access_token) || '') } })
+          // Gateway tanpa gerbang menolak preflight, sehingga fetch gagal. Coba sambung langsung;
+          // aman, karena gerbang login tetap menolak siaran tanpa tiket.
+          .catch(function () { return { status: 404 }; });
+      }).then(function (res) {
+        if (res.status === 404) return ''; // gateway tanpa gerbang login (mis. mode Wi-Fi lokal)
+        return res.json().then(function (j) {
+          if (res.ok && j.tiket) return j.tiket;
+          const err = new Error(j.error || 'Akses siaran ditolak.');
+          err.ditolak = res.status === 401 || res.status === 403;
+          throw err;
+        });
+      });
+    }
+
+    function tampilkanGalatTiketCctv(err) {
+      if (!err || !err.ditolak) return;
+      cctvDitolak = true;
+      const pesan = document.querySelector('#cctv-loading-' + cctvChannelAktif + ' .cctv-pesan-gagal');
+      if (pesan) pesan.textContent = err.message;
+      aturStatusCctv('gagal');
+    }
+
+    // Setiap kali (kembali) menyambung, pemutar meminta tiket baru
+    function pakaiTiketCctv(el, wsUrl) {
+      const sambung = el.onconnect;
+      let meminta = false;
+      let urutan = 0;
+      el.onconnect = function () {
+        if (!el.isConnected || el.ws || el.pc) return false;
+        if (meminta && el.wsState === WebSocket.CONNECTING) return false;
+        const nomor = ++urutan; // permintaan lama diabaikan bila pemutar sempat ditutup lalu dibuka lagi
+        meminta = true;
+        el.wsState = WebSocket.CONNECTING;
+        el.connectTS = Date.now();
+        ambilTiketCctv(wsUrl).then(function (tiket) {
+          if (nomor !== urutan) return;
+          meminta = false;
+          if (el.wsState !== WebSocket.CONNECTING) return; // pemutar sudah ditutup saat menunggu
+          el.wsURL = wsUrl + (tiket ? '&tiket=' + encodeURIComponent(tiket) : '');
+          sambung.call(el);
+        }).catch(function (err) {
+          if (nomor !== urutan) return;
+          meminta = false;
+          if (el.wsState !== WebSocket.CONNECTING) return;
+          if (err && err.ditolak) return tampilkanGalatTiketCctv(err);
+          el.reconnectTID = setTimeout(function () { el.reconnectTID = 0; el.onconnect(); }, 5000);
+        });
+        return true;
+      };
     }
 
     function pasangPlayerLiveCctvSetelahRender() {
@@ -1300,28 +1417,38 @@
               const el = document.createElement('video-rtc');
               el.mode = 'mse,hls';
               el.media = 'video';
-              el.background = true;
-              el.visibilityCheck = false;
+              // Lepas koneksi saat aplikasi di latar belakang, sambung lagi saat dibuka (hemat kuota & jalur DVR)
+              el.background = false;
+              el.visibilityCheck = true;
+              pakaiTiketCctv(el, wsUrl);
               holder.innerHTML = '';
               holder.appendChild(el);
-              el.src = wsUrl;
               cctvRtcPlayers.push(el);
 
               if (el.video && el.video.addEventListener) {
+                el.video.controls = false;
                 const tandaiHidup = function () { sembunyikanLoadingLayarCctv(chNum); };
-                el.video.addEventListener('playing', tandaiHidup);
                 el.video.addEventListener('loadeddata', tandaiHidup);
                 el.video.addEventListener('timeupdate', tandaiHidup);
               }
             } else if (hlsUrl) {
               // Fallback jika customElements tidak tersedia di WebView lama
-              holder.innerHTML = '<video data-hls-src="' + esc(hlsUrl) + '" controls autoplay muted playsinline webkit-playsinline></video>';
+              ambilTiketCctv(hlsUrl).then(function (tiket) {
+                if (!holder.isConnected) return;
+                const url = hlsUrl + (tiket ? '&tiket=' + encodeURIComponent(tiket) : '');
+                holder.innerHTML = '<video data-ch="' + esc(chNum) + '" data-hls-src="' + esc(url) + '" controls autoplay muted playsinline webkit-playsinline></video>';
+                pasangVideoHlsCctv();
+              }).catch(tampilkanGalatTiketCctv);
             }
           })(rtcHolders[i]);
         }
       }
 
       // 2. Pasang <video data-hls-src> (jika memakai URL .m3u8 khusus)
+      pasangVideoHlsCctv();
+    }
+
+    function pasangVideoHlsCctv() {
       const videos = document.querySelectorAll ? document.querySelectorAll('video[data-hls-src]') : [];
       if (!videos || !videos.length) return;
       for (let i = 0; i < videos.length; i++) {
@@ -1331,8 +1458,8 @@
           if (!src) return;
           const tandaiHidup = function () { sembunyikanLoadingLayarCctv(chNum); };
           if (vid.addEventListener) {
-            vid.addEventListener('playing', tandaiHidup);
             vid.addEventListener('loadeddata', tandaiHidup);
+            vid.addEventListener('timeupdate', tandaiHidup);
           }
           if (/\.mp4(\?|$)/i.test(src) || (vid.canPlayType && vid.canPlayType('application/vnd.apple.mpegurl'))) {
             vid.src = src;
@@ -1356,36 +1483,31 @@
       }
     }
 
-    function mulaiJamOsdCctv() {
-      function updateJam() {
-        const elList = document.querySelectorAll ? document.querySelectorAll('.cctv-osd-clock') : [];
-        if (!elList || !elList.length) return;
-        const now = new Date();
-        const pad = function (n) { return String(n).padStart(2, '0'); };
-        const str = pad(now.getDate()) + '/' + pad(now.getMonth() + 1) + '/' + now.getFullYear() + ' ' +
-          pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
-        for (let i = 0; i < elList.length; i++) {
-          elList[i].textContent = str;
+    function mulaiPantauStatusCctv() {
+      cctvFrameTerakhir = 0;
+      cctvMulaiSambung = Date.now();
+      cctvDitolak = false;
+      if (typeof setInterval !== 'function') return;
+      cctvJamTimer = setInterval(function () {
+        if (document.hidden) {
+          // Hitung ulang waktu tunggu setelah aplikasi dibuka kembali
+          cctvFrameTerakhir = 0;
+          cctvMulaiSambung = Date.now();
+          return;
         }
-      }
-      updateJam();
-      if (typeof setInterval === 'function') {
-        cctvJamTimer = setInterval(updateJam, 1000);
-      }
+        if (cctvDitolak) return;
+        const now = Date.now();
+        if (cctvFrameTerakhir && now - cctvFrameTerakhir < 8000) return;
+        if (cctvFrameTerakhir) {
+          cctvFrameTerakhir = 0;
+          cctvMulaiSambung = now;
+        }
+        aturStatusCctv(now - cctvMulaiSambung > 25000 ? 'gagal' : 'sambung');
+      }, 1000);
     }
 
     window.pilihChannelCctv = function (chNum) {
       cctvChannelAktif = Number(chNum) || 1;
-      renderMonitorCctv();
-    };
-
-    window.geserChannelCctv = function (arah) {
-      const d = STATE.cache.cctv || {};
-      const kamera = (Array.isArray(d.kamera) && d.kamera.length) ? d.kamera : daftarDefault8Kamera();
-      let idx = kamera.findIndex(function (k) { return Number(k.ch) === Number(cctvChannelAktif); });
-      if (idx < 0) idx = 0;
-      const nextIdx = (idx + arah + kamera.length) % kamera.length;
-      cctvChannelAktif = kamera[nextIdx].ch;
       renderMonitorCctv();
     };
 
@@ -1412,13 +1534,14 @@
 
     function renderLayarSatuKamera(d, cam) {
       const sumber = tentukanSumberStreamKamera(d, cam);
-      const labelCh = 'CH ' + String(cam.ch).padStart(2, '0') + ' • ' + (cam.nama || ('Kamera ' + cam.ch));
       let isiLayar = '';
       if (sumber && (sumber.wsUrl || sumber.url)) {
         const loadingOverlay =
           '<div class="cctv-loading-overlay" id="cctv-loading-' + cam.ch + '">' +
           '<div class="cctv-spinner"></div>' +
-          '<div style="font-size:12.5px;font-weight:600;color:#e2e8f0;">Menghubungkan Live ' + esc(labelCh) + '...</div>' +
+          '<div class="cctv-pesan-sambung">Menghubungkan kamera...</div>' +
+          '<div class="cctv-pesan-gagal">Kamera belum merespons.</div>' +
+          '<button type="button" class="cctv-coba-lagi" onclick="renderMonitorCctv()">Coba Lagi</button>' +
           '</div>';
         if (sumber.tipe === 'rtc') {
           isiLayar = loadingOverlay +
@@ -1433,8 +1556,7 @@
         isiLayar =
           '<div class="cctv-standby-box">' +
           '<div class="cctv-standby-icon">' + ICONS.cctv + '</div>' +
-          '<div style="font-weight:700;font-size:14px;color:#f8fafc;">Menunggu Koneksi Gateway Stream CCTV</div>' +
-          '<div style="font-size:12px;color:#94a3b8;max-width:430px;line-height:1.45;">Perangkat <strong>' + esc(d.merk || 'Hikvision') + ' (' + esc(d.nama || 'cctv rt04') + ')</strong> terdaftar dengan SN <code>' + esc(d.nomorSeri || '-') + '</code>. Hubungkan URL Gateway Stream (<code>go2rtc</code> / HLS) agar video langsung tampil live di layar ini tanpa aplikasi lain.</div>' +
+          '<div>Siaran kamera belum dihubungkan.</div>' +
           (d.bolehEdit
             ? '<button type="button" class="btn btn-primary btn-sm" style="margin-top:4px;" onclick="bukaModalEditCctv()">Hubungkan Live Stream</button>'
             : '') +
@@ -1442,14 +1564,11 @@
       }
 
       return '<div class="cctv-screen">' +
-        '<div class="cctv-osd-top">' +
-        '<span class="cctv-osd-badge">' + esc(labelCh) + '</span>' +
-        '<span class="cctv-osd-badge cctv-osd-clock">--/--/---- --:--:--</span>' +
-        '</div>' +
         isiLayar +
         '</div>';
     }
 
+    window.renderMonitorCctv = renderMonitorCctv;
     function renderMonitorCctv() {
       bersihkanPlayerCctv();
       const d = STATE.cache.cctv || {};
@@ -1460,54 +1579,38 @@
       let camAktif = kamera.find(function (k) { return Number(k.ch) === Number(cctvChannelAktif); }) || kamera[0];
       cctvChannelAktif = camAktif.ch;
 
-      const adaStreamAktif = kamera.some(function (k) { return Boolean(tentukanSumberStreamKamera(d, k)); });
-
-      const tabsHtml =
-        '<div class="cctv-ch-grid">' +
-        kamera.map(function (k) {
-          const aktif = Number(k.ch) === Number(camAktif.ch) ? ' active' : '';
-          return '<button type="button" class="cctv-ch-tab' + aktif + '" onclick="pilihChannelCctv(' + k.ch + ')">' +
-            '<strong>CH ' + k.ch + '</strong>' +
-            '<span>' + esc(k.nama || ('Kamera ' + k.ch)) + '</span>' +
-            '</button>';
-        }).join('') +
-        '</div>';
+      const sumberAktif = tentukanSumberStreamKamera(d, camAktif);
+      const ikon = function (isi) {
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + isi + '</svg>';
+      };
 
       const monitorHtml =
         '<div class="cctv-shell">' +
-        '<div class="cctv-monitor-card">' +
-        '<div class="cctv-toolbar">' +
-        '<div class="cctv-status-pill">' +
-        '<span class="cctv-dot' + (adaStreamAktif ? ' live' : '') + '"></span>' +
-        '<span>' + (adaStreamAktif ? ('LIVE • ' + kamera.length + ' CCTV AKTIF') : 'SIAGA GATEWAY') + '</span>' +
+        '<div id="cctv-monitor-grid">' + renderLayarSatuKamera(d, camAktif) + '</div>' +
+        '<div class="cctv-bar">' +
+        '<div class="cctv-judul">' +
+        '<strong>' + esc(camAktif.nama || ('Kamera ' + camAktif.ch)) + '</strong>' +
+        // Iframe tidak bisa dipantau, jadi statusnya tidak ditampilkan
+        (sumberAktif && sumberAktif.tipe !== 'iframe' ? '<span id="cctv-status" class="cctv-status sambung">Menghubungkan</span>' : '') +
         '</div>' +
-        '<div class="cctv-mode-group">' +
-        '<button type="button" class="cctv-mode-btn" onclick="geserChannelCctv(-1)" title="Kamera sebelumnya">&lsaquo; Prev</button>' +
-        '<button type="button" class="cctv-mode-btn" onclick="geserChannelCctv(1)" title="Kamera berikutnya">Next &rsaquo;</button>' +
-        '<button type="button" class="cctv-mode-btn" onclick="renderMonitorCctv()">Refresh</button>' +
-        (adaStreamAktif
-          ? '<button type="button" class="cctv-mode-btn active" onclick="layarPenuhMonitorCctv()">Layar Penuh</button>'
-          : '') +
+        '<div class="cctv-aksi">' +
+        '<button type="button" onclick="renderMonitorCctv()" aria-label="Muat ulang" title="Muat ulang">' + ikon('<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>') + '</button>' +
+        (sumberAktif ? '<button type="button" onclick="layarPenuhMonitorCctv()" aria-label="Layar penuh" title="Layar penuh">' + ikon('<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>') + '</button>' : '') +
+        (d.bolehEdit ? '<button type="button" onclick="bukaModalEditCctv()" aria-label="Atur kamera" title="Atur kamera">' + ICONS.pengaturan + '</button>' : '') +
         '</div>' +
         '</div>' +
-        tabsHtml +
-        '<div id="cctv-monitor-grid" class="cctv-grid-single">' +
-        renderLayarSatuKamera(d, camAktif) +
+        '<div class="cctv-ch-grid">' +
+        kamera.map(function (k) {
+          const aktif = Number(k.ch) === Number(camAktif.ch);
+          return '<button type="button" class="cctv-ch-tab' + (aktif ? ' active' : '') + '" aria-pressed="' + aktif + '" onclick="pilihChannelCctv(' + Number(k.ch) + ')">' +
+            esc(k.nama || ('Kamera ' + k.ch)) + '</button>';
+        }).join('') +
         '</div>' +
-        '</div>' +
-
-        '<details class="cctv-info-accordion">' +
-        '<summary>Detail Perangkat DVR (' + esc(d.merk || 'Hikvision') + ' &bull; ' + kamera.length + ' Kamera Aktif)</summary>' +
-        '<div style="margin-top:8px;display:grid;gap:4px;font-size:12px;color:#4b5563;">' +
-        '<div><strong>Nama Perangkat:</strong> ' + esc(d.nama || '-') + ' &nbsp;|&nbsp; <strong>SN:</strong> <code>' + esc(d.nomorSeri || '-') + '</code></div>' +
-        '<div><strong>Keterangan:</strong> ' + esc(d.catatan || '-') + '</div>' +
-        '</div>' +
-        '</details>' +
         '</div>';
 
       document.getElementById('main-content').innerHTML = monitorHtml;
       pasangPlayerLiveCctvSetelahRender();
-      mulaiJamOsdCctv();
+      if (sumberAktif && sumberAktif.tipe !== 'iframe') mulaiPantauStatusCctv();
     }
 
     window.tambahBarisKameraCctv = function () {
@@ -1618,10 +1721,6 @@
 
       api('cctv.ambil', {}).then(function (d) {
         STATE.cache.cctv = d;
-        if (d.bolehEdit) {
-          document.getElementById('topbar-actions').innerHTML =
-            '<button type="button" class="btn btn-primary btn-sm" onclick="bukaModalEditCctv()">Atur Kamera &amp; Stream</button>';
-        }
         renderMonitorCctv();
       }).catch(function (err) {
         toast(err.message || 'Gagal memuat monitor CCTV.', 'error');
@@ -5509,7 +5608,7 @@
     window.bukaFormPengguna = function (id) {
       const ex = id ? (STATE.cache.pengaturan.pengguna || []).find(function (u) { return u.id === id; }) : null;
       const peranOpts = (STATE.cache.pengaturan.daftarPeran || []).map(function (r) {
-        return '<option value="' + esc(r) + '"' + (ex && ex.peran === r ? ' selected' : '') + '>' + esc(r) + '</option>';
+        return '<option value="' + esc(r) + '"' + ((ex ? ex.peran : 'CCTV') === r ? ' selected' : '') + '>' + esc(r) + '</option>';
       }).join('');
       const html = '<form onsubmit="submitPengguna(event)">' +
         '<input type="hidden" id="usr-id" value="' + esc(ex ? ex.id : '') + '">' +
@@ -5519,12 +5618,14 @@
         '</div><div class="form-row">' +
         '<div class="form-group"><label>Peran *</label><select id="usr-peran">' + peranOpts + '</select></div>' +
         '<div class="form-group"><label>Nomor WhatsApp</label><input type="text" id="usr-wa" value="' + esc(ex ? ex.noWa : '') + '"></div>' +
-        '</div><div class="form-row">' +
+        '</div>' +
+        '<div class="notice" style="font-size:12px;">Peran <strong>CCTV</strong> hanya bisa memantau Live CCTV dan halaman publik warga, tanpa akses data pribadi maupun Pengaturan.</div>' +
+        '<div class="form-row">' +
         '<div class="form-group"><label>RT</label><input type="text" id="usr-rt" value="' + esc(ex ? ex.rt : '04') + '"></div>' +
-        '<div class="form-group"><label>RW</label><input type="text" id="usr-rw" value="' + esc(ex ? ex.rw : '02') + '"></div>' +
+        '<div class="form-group"><label>RW</label><input type="text" id="usr-rw" value="' + esc(ex ? ex.rw : '23') + '"></div>' +
         '</div><div class="form-row">' +
         '<div class="form-group"><label>ID Keluarga (khusus Warga)</label><input type="text" id="usr-kk" placeholder="Contoh: KK-001" value="' + esc(ex ? ex.idKeluarga : '') + '"></div>' +
-        '<div class="form-group"><label>' + (ex ? 'Kata Sandi Baru (kosongkan jika tetap)' : 'Kata Sandi Awal * (min 6 karakter)') + '</label><input type="password" id="usr-pass" ' + (ex ? '' : 'required minlength="6"') + '></div>' +
+        '<div class="form-group"><label>' + (ex ? 'Kata Sandi Baru (kosongkan jika tetap)' : 'Kata Sandi Awal * (min 8 karakter)') + '</label><input type="password" id="usr-pass" ' + (ex ? '' : 'required ') + 'minlength="8" autocomplete="new-password"></div>' +
         '</div><button type="submit" class="btn btn-primary btn-block">Simpan Akun</button></form>';
       bukaModal(ex ? 'Ubah Akun Pengguna' : 'Tambah Akun Pengguna', html);
     };
@@ -5588,9 +5689,11 @@
     // ============================================================
     window.bukaModalLogin = function (ruteTujuan) {
       ruteTujuanSetelahLogin = typeof ruteTujuan === 'string' ? ruteTujuan : '';
-      const infoRute = ruteTujuanSetelahLogin
-        ? '<div class="notice notice-green">Masuk sebagai Pengurus / Administrator untuk membuka halaman <strong>' + esc(ruteTujuanSetelahLogin.toUpperCase()) + '</strong>.</div>'
-        : '<div class="notice">Warga dan pengunjung umum tidak perlu login. Halaman ini khusus untuk Administrator dan Pengurus RT/RW.</div>';
+      const infoRute = ruteTujuanSetelahLogin === 'cctv'
+        ? '<div class="notice notice-green">Masuk menggunakan akun <strong>CCTV</strong> atau <strong>Pengurus</strong> untuk memantau <strong>LIVE CCTV</strong>.</div>'
+        : (ruteTujuanSetelahLogin
+          ? '<div class="notice notice-green">Masuk sebagai Pengurus / Administrator untuk membuka halaman <strong>' + esc(ruteTujuanSetelahLogin.toUpperCase()) + '</strong>.</div>'
+          : '<div class="notice">Warga umum tidak perlu login. Halaman ini untuk Pengurus RT/RW dan akun akses Live CCTV.</div>');
       const html = infoRute +
         '<form onsubmit="submitLoginAdmin(event)">' +
         '<div class="form-group"><label>Username / Email / Nomor WhatsApp</label><input type="text" id="login-id" placeholder="Contoh: admin" required autocomplete="username"></div>' +
@@ -5612,7 +5715,8 @@
         simpanTokenAman(res.token);
         tutupModal();
         toast('Berhasil masuk sebagai ' + res.pengguna.nama + ' (' + res.pengguna.peran + ').');
-        const tujuan = ruteTujuanSetelahLogin || 'beranda';
+        const tujuanDefault = (res.pengguna && res.pengguna.peran === 'CCTV') ? 'cctv' : 'beranda';
+        const tujuan = ruteTujuanSetelahLogin || tujuanDefault;
         ruteTujuanSetelahLogin = '';
         STATE.user = res.pengguna;
         bukaHalaman(tujuan);

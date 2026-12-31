@@ -628,151 +628,21 @@
   }
   .qris-box img { max-width: 220px; width: 100%; border-radius: 8px; border: 1px solid var(--abu-border); }
 
-  /* Menu Live CCTV Lingkungan In-App Monitor (Ringan & Modern) */
-  .cctv-shell {
-    max-width: 980px;
-    margin: 0 auto;
-    display: grid;
-    gap: 12px;
-  }
-  .cctv-monitor-card {
-    background: #0b1220;
-    border: 1px solid #1e293b;
-    border-radius: 14px;
-    padding: 12px;
-    color: #f8fafc;
-    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
-  }
-  .cctv-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 10px;
-  }
-  .cctv-status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 999px;
-    padding: 5px 11px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #e2e8f0;
-  }
-  .cctv-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #f59e0b;
-    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
-  }
-  .cctv-dot.live {
-    background: #22c55e;
-    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28);
-    animation: cctvPulse 1.8s infinite;
-  }
-  @keyframes cctvPulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.45; }
-  }
-  .cctv-mode-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    flex-wrap: wrap;
-  }
-  .cctv-mode-btn {
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.07);
-    color: #cbd5e1;
-    border-radius: 8px;
-    padding: 6px 10px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
-  .cctv-mode-btn:hover {
-    background: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
-  }
-  .cctv-mode-btn.active {
-    background: #16a34a;
-    border-color: #22c55e;
-    color: #ffffff;
-  }
-  .cctv-ch-grid {
-    display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 6px;
-    margin-bottom: 10px;
-  }
-  @media (max-width: 720px) {
-    .cctv-ch-grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 6px;
-    }
-  }
-  .cctv-ch-tab {
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: #131c2e;
-    color: #cbd5e1;
-    border-radius: 10px;
-    padding: 7px 6px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    min-width: 0;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .cctv-ch-tab strong {
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1.15;
-  }
-  .cctv-ch-tab span {
-    font-size: 10.5px;
-    opacity: 0.82;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    line-height: 1.15;
-  }
-  .cctv-ch-tab:hover {
-    background: #1e293b;
-    color: #ffffff;
-  }
-  .cctv-ch-tab.active {
-    background: #10b981;
-    border-color: #34d399;
-    color: #052e16;
-    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28);
-  }
-  .cctv-ch-tab.active span {
-    opacity: 0.95;
-    font-weight: 600;
-  }
-  .cctv-grid-single {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
+  /* Live CCTV: video dulu, lalu nama + tombol, lalu pilihan kamera */
+  body.halaman-cctv .topbar { display: none; }
+  .cctv-shell { max-width: 860px; margin: 0 auto; }
+  @media (min-width: 900px) {
+    /* Di laptop, banner mendorong video ke luar layar */
+    body.halaman-cctv .menu-hero-banner { display: none !important; }
+    .cctv-shell { max-width: min(860px, calc((100vh - 330px) * 16 / 9)); min-width: 480px; }
   }
   .cctv-screen {
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 9;
-    border-radius: 10px;
-    background: radial-gradient(circle at 50% 45%, #172033 0%, #070b14 100%);
-    border: 1px solid #263248;
+    border-radius: 12px;
+    background: #0b1220;
+    color: #e2e8f0;
     overflow: hidden;
   }
   .cctv-screen video-rtc,
@@ -782,59 +652,10 @@
     height: 100%;
     border: none;
     display: block;
-    background: #000000;
+    background: #000;
     object-fit: contain;
   }
-  .cctv-loading-overlay {
-    position: absolute;
-    inset: 0;
-    background: rgba(7, 11, 20, 0.72);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 9px;
-    z-index: 3;
-    pointer-events: none;
-    transition: opacity 0.25s ease;
-  }
-  .cctv-loading-overlay.sembunyi {
-    opacity: 0;
-    visibility: hidden;
-  }
-  .cctv-spinner {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    border: 3px solid rgba(52, 211, 153, 0.22);
-    border-top-color: #10b981;
-    animation: cctvSpin 0.85s linear infinite;
-  }
-  @keyframes cctvSpin {
-    to { transform: rotate(360deg); }
-  }
-  .cctv-osd-top {
-    position: absolute;
-    top: 8px;
-    left: 10px;
-    right: 10px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    pointer-events: none;
-    z-index: 4;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 11.5px;
-    color: #e2e8f0;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-  }
-  .cctv-osd-badge {
-    background: rgba(15, 23, 42, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    padding: 3px 8px;
-    border-radius: 6px;
-    backdrop-filter: blur(4px);
-  }
+  .cctv-loading-overlay,
   .cctv-standby-box {
     position: absolute;
     inset: 0;
@@ -842,39 +663,109 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 12px;
+    padding: 16px;
     text-align: center;
-    padding: 18px;
-    gap: 8px;
+    font-size: 14px;
+    background: #0b1220;
     z-index: 3;
   }
-  .cctv-standby-icon {
+  .cctv-loading-overlay.sembunyi { display: none; }
+  .cctv-pesan-gagal, .cctv-coba-lagi { display: none; }
+  .cctv-loading-overlay.gagal .cctv-spinner,
+  .cctv-loading-overlay.gagal .cctv-pesan-sambung { display: none; }
+  .cctv-loading-overlay.gagal .cctv-pesan-gagal,
+  .cctv-loading-overlay.gagal .cctv-coba-lagi { display: block; }
+  .cctv-coba-lagi {
+    min-height: 44px;
+    padding: 0 20px;
+    border: none;
+    border-radius: 10px;
+    background: #fff;
+    color: #111827;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cctv-spinner {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.2);
+    border-top-color: #fff;
+    animation: cctvSpin 0.85s linear infinite;
+  }
+  @keyframes cctvSpin { to { transform: rotate(360deg); } }
+  .cctv-standby-icon svg { width: 28px; height: 28px; }
+  .cctv-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 0 14px;
+  }
+  .cctv-judul { min-width: 0; }
+  .cctv-judul strong {
+    display: block;
+    font-size: 17px;
+    line-height: 1.3;
+    color: var(--teks);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cctv-status { font-size: 13px; color: var(--abu-muted); }
+  .cctv-status::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #f59e0b;
+  }
+  .cctv-status.live { color: #15803d; font-weight: 600; }
+  .cctv-status.live::before { background: #16a34a; }
+  .cctv-status.gagal { color: #b91c1c; }
+  .cctv-status.gagal::before { background: #dc2626; }
+  .cctv-aksi { display: flex; gap: 8px; flex-shrink: 0; }
+  .cctv-aksi button {
     width: 44px;
     height: 44px;
-    border-radius: 50%;
-    background: rgba(16, 185, 129, 0.14);
-    border: 1px solid rgba(16, 185, 129, 0.38);
-    color: #34d399;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-  }
-  .cctv-standby-icon svg {
-    width: 22px;
-    height: 22px;
-  }
-  .cctv-info-accordion {
-    background: var(--putih);
     border: 1px solid var(--abu-border);
-    border-radius: 12px;
-    padding: 10px 14px;
-    font-size: 12.5px;
-    color: #374151;
-  }
-  .cctv-info-accordion summary {
+    border-radius: 10px;
+    background: var(--putih);
+    color: var(--teks);
     cursor: pointer;
-    font-weight: 700;
-    color: #111827;
-    user-select: none;
+  }
+  .cctv-aksi svg { width: 20px; height: 20px; }
+  .cctv-ch-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .cctv-ch-tab {
+    min-height: 48px;
+    padding: 6px;
+    border: 1px solid var(--abu-border);
+    border-radius: 10px;
+    background: var(--putih);
+    color: var(--teks);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cctv-ch-tab.active {
+    background: #14532d;
+    border-color: #14532d;
+    color: #fff;
+    font-weight: 600;
   }
   .cctv-cam-edit-row {
     display: grid;

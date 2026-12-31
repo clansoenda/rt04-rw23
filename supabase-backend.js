@@ -25,7 +25,8 @@
   });
   window.sbClient = sb;
 
-  const DAFTAR_PERAN = ['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris', 'Bendahara'];
+  const DAFTAR_PERAN_INTI = ['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris', 'Bendahara'];
+  const DAFTAR_PERAN = ['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris', 'Bendahara', 'CCTV'];
   const NAMA_BULAN = [
     '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
@@ -185,13 +186,20 @@
     };
   }
 
+  function adalahPeranPengurusInti(sesi) {
+    return Boolean(sesi && DAFTAR_PERAN_INTI.indexOf(sesi.peran) > -1);
+  }
+
   async function wajibPengurus(peranDiizinkan) {
     const u = await ambilSesiPengurus();
     if (!u) {
-      throw new Error('Sesi berakhir atau belum login. Silakan masuk sebagai Pengurus / Administrator.');
+      throw new Error('Sesi berakhir atau belum login. Silakan masuk terlebih dahulu.');
     }
-    if (Array.isArray(peranDiizinkan) && peranDiizinkan.length > 0 && peranDiizinkan.indexOf(u.peran) === -1) {
-      throw new Error('Peran Anda (' + u.peran + ') tidak memiliki izin untuk tindakan ini.');
+    const daftarValid = (Array.isArray(peranDiizinkan) && peranDiizinkan.length > 0)
+      ? peranDiizinkan
+      : DAFTAR_PERAN_INTI;
+    if (daftarValid.indexOf(u.peran) === -1) {
+      throw new Error('Peran Anda (' + u.peran + ') hanya memiliki izin akses pantauan Live CCTV.');
     }
     return u;
   }
@@ -661,7 +669,7 @@
     },
 
     'auth.ubahSandi': async function (payload) {
-      const pengurus = await wajibPengurus();
+      const pengurus = await wajibPengurus(DAFTAR_PERAN);
       const { data: userRes } = await sb.auth.getUser();
       const email = userRes && userRes.user && userRes.user.email;
       if (!email) throw new Error('Email sesi tidak ditemukan.');
@@ -804,8 +812,8 @@
       if (errKk) throw new Error(errKk.message);
       if (errWrg) throw new Error(errWrg.message);
 
-      if (!sesi) {
-        // Mode Publik (NIK/KK/WA di tabel *_pribadi 100% tertutup oleh RLS)
+      if (!adalahPeranPengurusInti(sesi)) {
+        // Mode Publik / Peran CCTV (NIK/KK/WA di tabel *_pribadi 100% tertutup oleh RLS)
         const anggotaByKk = {};
         (wrgRows || []).forEach(function (w) {
           if (w.status_aktif !== 'Aktif') return;
@@ -1405,12 +1413,13 @@
       const cari = String((filter && filter.cari) || '').trim().toLowerCase();
       const hariIni = tanggalHariIni();
 
+      const pengurusInti = adalahPeranPengurusInti(sesi);
       const queries = [
         bacaPengaturanMap(),
         sb.from('keluarga').select('*'),
         sb.from('tagihan').select('*')
       ];
-      if (sesi) {
+      if (pengurusInti) {
         queries.push(sb.from('pembayaran').select('*').order('dibuat_pada', { ascending: false }));
         queries.push(sb.from('keluarga_pribadi').select('*'));
       }
@@ -1419,8 +1428,8 @@
       const p = results[0];
       const kkList = results[1].data || [];
       const rawTagihan = results[2].data || [];
-      const rawPembayaran = sesi ? (results[3].data || []) : [];
-      const kkPribList = sesi ? (results[4].data || []) : [];
+      const rawPembayaran = pengurusInti ? (results[3].data || []) : [];
+      const kkPribList = pengurusInti ? (results[4].data || []) : [];
 
       const kkMap = {};
       kkList.forEach(function (k) { kkMap[k.id] = k; });
@@ -2212,12 +2221,13 @@
         };
       });
 
+      const pengurusInti = adalahPeranPengurusInti(sesi);
       return {
         pengumuman: pengumuman,
         agenda: agenda,
-        waGrupUrl: sesi ? waGrupUrl : '',
-        bolehKirimWa: Boolean(sesi),
-        bolehKelola: Boolean(sesi && ['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris'].indexOf(sesi.peran) > -1)
+        waGrupUrl: pengurusInti ? waGrupUrl : '',
+        bolehKirimWa: pengurusInti,
+        bolehKelola: Boolean(pengurusInti && ['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris'].indexOf(sesi.peran) > -1)
       };
     },
 
@@ -2304,7 +2314,7 @@
         });
       }
 
-      return { foto: list, bolehKelola: Boolean(sesi) };
+      return { foto: list, bolehKelola: adalahPeranPengurusInti(sesi) };
     },
 
     'galeri.ambilGambar': async function (payload) {
@@ -2471,30 +2481,46 @@
 
     'pengaturan.simpanPengguna': async function (data) {
       const user = await wajibPengurus(['Administrator']);
-      const resp = await fetch(EDGE_AUTH_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: SUPABASE_KEY,
-          Authorization: 'Bearer ' + user.accessToken
-        },
-        body: JSON.stringify({
-          action: 'upsert_pengguna',
-          pengguna: {
-            id: data.id || '',
-            username: data.username,
-            nama: data.nama,
-            peran: data.peran,
-            noWa: data.noWa,
-            rt: data.rt || '04',
-            rw: data.rw || '23',
-            password: data.password || data.passwordBaru || '',
-            statusAktif: data.statusAktif !== false
-          }
-        })
-      });
-      const json = await resp.json();
-      if (!json || !json.ok) throw new Error((json && json.error) || 'Gagal menyimpan akun pengurus.');
+      const kirim = async function (id, password, statusAktif) {
+        const resp = await fetch(EDGE_AUTH_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: SUPABASE_KEY,
+            Authorization: 'Bearer ' + user.accessToken
+          },
+          body: JSON.stringify({
+            action: 'upsert_pengguna',
+            pengguna: {
+              id: id,
+              username: data.username,
+              nama: data.nama,
+              peran: data.peran,
+              noWa: data.noWa,
+              rt: data.rt || '04',
+              rw: data.rw || '23',
+              password: password,
+              statusAktif: statusAktif
+            }
+          })
+        });
+        const hasil = await resp.json();
+        if (!hasil || !hasil.ok) throw new Error((hasil && hasil.error) || 'Gagal menyimpan akun pengurus.');
+        return hasil;
+      };
+
+      const sandi = data.password || data.passwordBaru || '';
+      const aktif = data.statusAktif !== false;
+      // Edge Function versi lama diam-diam mengubah peran CCTV menjadi Sekretaris. Karena itu akun CCTV
+      // disimpan nonaktif dulu, dan baru diaktifkan setelah server memastikan perannya benar CCTV.
+      const cctv = data.peran === 'CCTV';
+      const json = await kirim(data.id || '', sandi, cctv ? false : aktif);
+      if (cctv) {
+        if (json.peran !== 'CCTV') {
+          throw new Error('Server belum mendukung peran CCTV, jadi akun ini disimpan NONAKTIF. Perbarui Supabase (migrasi peran CCTV dan Edge Function admin-auth), lalu simpan ulang akun ini.');
+        }
+        if (aktif) await kirim(json.id, '', true);
+      }
       return { id: json.id };
     },
 
@@ -2547,7 +2573,7 @@
     // AKSES LIVE CCTV LINGKUNGAN (IN-APP MONITOR KHUSUS PENGURUS)
     // ============================================================
     'cctv.ambil': async function () {
-      const user = await wajibPengurus();
+      const user = await wajibPengurus(DAFTAR_PERAN);
       const p = await bacaPengaturanMap();
       let kamera = [];
       try {
@@ -2576,17 +2602,18 @@
         gw = 'https://acrobat-outsourcing-flex-lbs.trycloudflare.com';
       }
 
+      const bolehEdit = ['Administrator', 'Ketua RW', 'Ketua RT'].indexOf(user.peran) > -1;
       return {
         nama: p.cctv_nama || 'cctv rt04',
         merk: p.cctv_merk || 'Hikvision',
-        nomorSeri: p.cctv_sn || '',
-        username: p.cctv_user || 'admin',
-        password: p.cctv_pass || '',
+        nomorSeri: bolehEdit ? (p.cctv_sn || '') : '',
+        username: bolehEdit ? (p.cctv_user || 'admin') : '',
+        password: bolehEdit ? (p.cctv_pass || '') : '',
         gatewayUrl: gw,
         streamUrl: p.cctv_stream_url || '',
         kamera: kamera,
         catatan: p.cctv_catatan || 'Pantauan Keamanan Lingkungan RT 04 / RW 23 Rindang Garden (8 CCTV Aktif)',
-        bolehEdit: ['Administrator', 'Ketua RW', 'Ketua RT'].indexOf(user.peran) > -1
+        bolehEdit: bolehEdit
       };
     },
 
