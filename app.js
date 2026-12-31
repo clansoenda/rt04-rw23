@@ -1325,12 +1325,96 @@
     var cctvMulaiSambung = 0;
     var cctvDitolak = false;
 
+    // Mode rekaman (khusus Pengurus). Waktu disimpan sebagai "jam dinding WIB" dalam milidetik UTC,
+    // supaya hasilnya sama walau zona waktu HP berbeda.
+    var cctvMode = 'live';
+    var rekaman = { posisi: 0, awal: 0, t0: null, jeda: false, galat: '' };
+
+    function sekarangWib() { return Date.now() + 7 * 3600 * 1000; }
+    function teksWaktuWib(ms) { return new Date(ms).toISOString().slice(0, 19); }
+
+    function tampilkanPosisiRekaman() {
+      const el = document.getElementById('cctv-posisi');
+      if (!el || !rekaman.posisi) return;
+      const t = teksWaktuWib(rekaman.posisi);
+      el.textContent = t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' ' + t.slice(11);
+    }
+
+    function hentikanRekaman(pesan) {
+      rekaman.galat = pesan;
+      cctvRtcPlayers.forEach(function (el) { if (el.reconnectTID) { clearTimeout(el.reconnectTID); el.reconnectTID = 0; } el.ondisconnect(); });
+      tampilkanGalatTiketCctv({ ditolak: true, message: pesan });
+    }
+
+    window.gantiModeCctv = function (mode) {
+      cctvMode = mode;
+      if (mode === 'rekaman' && !rekaman.posisi) rekaman.posisi = Math.floor((sekarangWib() - 3600 * 1000) / 60000) * 60000;
+      rekaman.jeda = false;
+      renderMonitorCctv();
+    };
+
+    window.putarRekamanCctv = function (e) {
+      if (e) e.preventDefault();
+      const ms = Date.parse(document.getElementById('rek-tanggal').value + 'T' + document.getElementById('rek-jam').value.slice(0, 5) + ':00Z');
+      if (isNaN(ms)) return toast('Isi tanggal dan jam rekaman.', 'error');
+      if (ms > sekarangWib() - 15000) return toast('Pilih waktu yang sudah lewat.', 'error');
+      rekaman.posisi = ms;
+      rekaman.jeda = false;
+      renderMonitorCctv();
+    };
+
+    window.geserRekamanCctv = function (detik) {
+      rekaman.posisi = Math.min(rekaman.posisi + detik * 1000, sekarangWib() - 20000);
+      rekaman.jeda = false;
+      renderMonitorCctv();
+    };
+
+    window.jedaRekamanCctv = function () {
+      const el = cctvRtcPlayers[0];
+      if (!el || rekaman.galat) return;
+      rekaman.jeda = !rekaman.jeda;
+      const btn = document.getElementById('rek-jeda');
+      if (btn) btn.textContent = rekaman.jeda ? 'Lanjut' : 'Jeda';
+      if (rekaman.jeda) {
+        // Lepas jalur DVR selama jeda, tetapi biarkan gambar terakhir tampil
+        el.video.pause();
+        if (el.reconnectTID) { clearTimeout(el.reconnectTID); el.reconnectTID = 0; }
+        el.wsState = WebSocket.CLOSED;
+        if (el.ws) { el.ws.close(); el.ws = null; }
+        const pil = document.getElementById('cctv-status');
+        if (pil) { pil.className = 'cctv-status sambung'; pil.textContent = 'Dijeda'; }
+      } else {
+        cctvFrameTerakhir = 0;
+        cctvMulaiSambung = Date.now();
+        el.onconnect();
+      }
+    };
+
+    // Dipanggil setiap kali pemutar menyambung: selalu lanjut dari posisi terakhir
+    function alamatRekaman(wsLive, ch) {
+      rekaman.awal = rekaman.posisi;
+      rekaman.t0 = null;
+      return wsLive.split('?')[0] + '?src=rekaman&kamera=ch' + Number(ch) + '&mulai=' + teksWaktuWib(rekaman.posisi);
+    }
+
+    function pantauVideoRekaman(video) {
+      video.addEventListener('loadeddata', function () {
+        if (video.isConnected) rekaman.t0 = video.currentTime;
+      });
+      video.addEventListener('timeupdate', function () {
+        // Pemutar lama yang sudah dilepas masih bisa mengirim event; jangan sampai menimpa posisi baru
+        if (!video.isConnected || rekaman.t0 === null || rekaman.jeda) return;
+        rekaman.posisi = rekaman.awal + Math.max(0, video.currentTime - rekaman.t0) * 1000;
+        tampilkanPosisiRekaman();
+      });
+    }
+
     function aturStatusCctv(status) {
       const pil = document.getElementById('cctv-status');
       const ov = document.getElementById('cctv-loading-' + cctvChannelAktif);
       if (pil) {
         pil.className = 'cctv-status ' + status;
-        pil.textContent = status === 'live' ? 'LIVE' : (status === 'gagal' ? 'Terputus' : 'Menghubungkan');
+        pil.textContent = status === 'live' ? (cctvMode === 'rekaman' ? 'Diputar' : 'LIVE') : (status === 'gagal' ? 'Terputus' : 'Menghubungkan');
       }
       if (!ov) return;
       ov.classList.toggle('sembunyi', status === 'live');
@@ -1339,18 +1423,19 @@
 
     function sembunyikanLoadingLayarCctv(chNum) {
       if (Number(chNum) !== Number(cctvChannelAktif)) return;
+      if (cctvMode === 'rekaman' && (rekaman.jeda || rekaman.galat)) return;
       cctvFrameTerakhir = Date.now();
       aturStatusCctv('live');
     }
 
     // Siaran hanya dibuka untuk akun Pengurus/CCTV: tukar sesi login dengan tiket sekali pakai dari gateway.
     // Token login dikirim lewat header (bukan URL) supaya tidak tercatat di log.
-    function ambilTiketCctv(urlSiaran) {
+    function ambilTiketCctv(urlSiaran, jenis) {
       const gw = new URL(urlSiaran.replace(/^ws/i, 'http')).origin;
       const sesi = window.sbClient ? window.sbClient.auth.getSession() : Promise.resolve(null);
       return sesi.then(function (r) {
         const s = r && r.data && r.data.session;
-        return fetch(gw + '/tiket', { method: 'POST', headers: { Authorization: 'Bearer ' + ((s && s.access_token) || '') } })
+        return fetch(gw + '/tiket' + (jenis ? '?jenis=' + jenis : ''), { method: 'POST', headers: { Authorization: 'Bearer ' + ((s && s.access_token) || '') } })
           // Gateway tanpa gerbang menolak preflight, sehingga fetch gagal. Coba sambung langsung;
           // aman, karena gerbang login tetap menolak siaran tanpa tiket.
           .catch(function () { return { status: 404 }; });
@@ -1359,7 +1444,7 @@
         return res.json().then(function (j) {
           if (res.ok && j.tiket) return j.tiket;
           const err = new Error(j.error || 'Akses siaran ditolak.');
-          err.ditolak = res.status === 401 || res.status === 403;
+          err.ditolak = [401, 403, 429].indexOf(res.status) > -1;
           throw err;
         });
       });
@@ -1380,17 +1465,33 @@
       let urutan = 0;
       el.onconnect = function () {
         if (!el.isConnected || el.ws || el.pc) return false;
+        const putarRekaman = cctvMode === 'rekaman';
+        if (putarRekaman) {
+          if (rekaman.jeda || rekaman.galat) return false;
+          if (rekaman.posisi > sekarangWib() - 15000) {
+            hentikanRekaman('Rekaman sudah sampai waktu sekarang.');
+            return false;
+          }
+        }
         if (meminta && el.wsState === WebSocket.CONNECTING) return false;
         const nomor = ++urutan; // permintaan lama diabaikan bila pemutar sempat ditutup lalu dibuka lagi
         meminta = true;
         el.wsState = WebSocket.CONNECTING;
         el.connectTS = Date.now();
-        ambilTiketCctv(wsUrl).then(function (tiket) {
+        ambilTiketCctv(wsUrl, putarRekaman ? 'rekaman' : '').then(function (tiket) {
           if (nomor !== urutan) return;
           meminta = false;
           if (el.wsState !== WebSocket.CONNECTING) return; // pemutar sudah ditutup saat menunggu
-          el.wsURL = wsUrl + (tiket ? '&tiket=' + encodeURIComponent(tiket) : '');
+          const alamat = putarRekaman ? alamatRekaman(wsUrl, cctvChannelAktif) : wsUrl;
+          el.wsURL = alamat + (tiket ? '&tiket=' + encodeURIComponent(tiket) : '');
           sambung.call(el);
+          if (putarRekaman && el.ws) {
+            const ws = el.ws;
+            ws.addEventListener('message', function (ev) {
+              if (el.ws !== ws || typeof ev.data !== 'string' || ev.data.indexOf('"error"') === -1) return;
+              hentikanRekaman(/DESCRIBE/.test(ev.data) ? 'Tidak ada rekaman pada waktu ini.' : 'Rekaman belum bisa dibuka.');
+            });
+          }
         }).catch(function (err) {
           if (nomor !== urutan) return;
           meminta = false;
@@ -1427,11 +1528,16 @@
 
               if (el.video && el.video.addEventListener) {
                 el.video.controls = false;
+                if (cctvMode === 'rekaman') pantauVideoRekaman(el.video);
+                // DVR mengirim gambar 16:9 dalam 960x1080 atau 704x576; tanpa ini gambarnya gepeng
+                el.video.addEventListener('loadeddata', function () {
+                  el.video.classList.toggle('cctv-lebar', el.video.videoWidth / el.video.videoHeight < 1.5);
+                });
                 const tandaiHidup = function () { sembunyikanLoadingLayarCctv(chNum); };
                 el.video.addEventListener('loadeddata', tandaiHidup);
                 el.video.addEventListener('timeupdate', tandaiHidup);
               }
-            } else if (hlsUrl) {
+            } else if (hlsUrl && cctvMode === 'live') {
               // Fallback jika customElements tidak tersedia di WebView lama
               ambilTiketCctv(hlsUrl).then(function (tiket) {
                 if (!holder.isConnected) return;
@@ -1495,7 +1601,7 @@
           cctvMulaiSambung = Date.now();
           return;
         }
-        if (cctvDitolak) return;
+        if (cctvDitolak || (cctvMode === 'rekaman' && rekaman.jeda)) return;
         const now = Date.now();
         if (cctvFrameTerakhir && now - cctvFrameTerakhir < 8000) return;
         if (cctvFrameTerakhir) {
@@ -1539,7 +1645,7 @@
         const loadingOverlay =
           '<div class="cctv-loading-overlay" id="cctv-loading-' + cam.ch + '">' +
           '<div class="cctv-spinner"></div>' +
-          '<div class="cctv-pesan-sambung">Menghubungkan kamera...</div>' +
+          '<div class="cctv-pesan-sambung">' + (cctvMode === 'rekaman' ? 'Membuka rekaman...' : 'Menghubungkan kamera...') + '</div>' +
           '<div class="cctv-pesan-gagal">Kamera belum merespons.</div>' +
           '<button type="button" class="cctv-coba-lagi" onclick="renderMonitorCctv()">Coba Lagi</button>' +
           '</div>';
@@ -1580,18 +1686,31 @@
       cctvChannelAktif = camAktif.ch;
 
       const sumberAktif = tentukanSumberStreamKamera(d, camAktif);
+      // Rekaman hanya lewat gateway (bukan kamera dengan URL khusus) dan hanya untuk Pengurus
+      const adaRekaman = Boolean(d.bolehRekaman && d.gatewayUrl && sumberAktif && sumberAktif.hlsUrl);
+      if (!adaRekaman) cctvMode = 'live';
+      const modeRekaman = cctvMode === 'rekaman';
+      rekaman.galat = '';
+      const waktu = modeRekaman ? teksWaktuWib(rekaman.posisi) : '';
       const ikon = function (isi) {
         return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + isi + '</svg>';
       };
 
       const monitorHtml =
         '<div class="cctv-shell">' +
+        (adaRekaman
+          ? '<div class="cctv-mode" role="group" aria-label="Pilih tampilan">' +
+            '<button type="button" aria-pressed="' + !modeRekaman + '" onclick="gantiModeCctv(\'live\')">Live</button>' +
+            '<button type="button" aria-pressed="' + modeRekaman + '" onclick="gantiModeCctv(\'rekaman\')">Rekaman</button>' +
+            '</div>'
+          : '') +
         '<div id="cctv-monitor-grid">' + renderLayarSatuKamera(d, camAktif) + '</div>' +
         '<div class="cctv-bar">' +
         '<div class="cctv-judul">' +
         '<strong>' + esc(camAktif.nama || ('Kamera ' + camAktif.ch)) + '</strong>' +
         // Iframe tidak bisa dipantau, jadi statusnya tidak ditampilkan
         (sumberAktif && sumberAktif.tipe !== 'iframe' ? '<span id="cctv-status" class="cctv-status sambung">Menghubungkan</span>' : '') +
+        (modeRekaman ? '<span id="cctv-posisi" class="cctv-posisi"></span>' : '') +
         '</div>' +
         '<div class="cctv-aksi">' +
         '<button type="button" onclick="renderMonitorCctv()" aria-label="Muat ulang" title="Muat ulang">' + ikon('<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>') + '</button>' +
@@ -1599,6 +1718,21 @@
         (d.bolehEdit ? '<button type="button" onclick="bukaModalEditCctv()" aria-label="Atur kamera" title="Atur kamera">' + ICONS.pengaturan + '</button>' : '') +
         '</div>' +
         '</div>' +
+        (modeRekaman
+          ? '<div class="cctv-rekaman">' +
+            '<div class="cctv-geser">' +
+            '<button type="button" onclick="geserRekamanCctv(-60)">&minus;1 mnt</button>' +
+            '<button type="button" id="rek-jeda" onclick="jedaRekamanCctv()">Jeda</button>' +
+            '<button type="button" onclick="geserRekamanCctv(60)">+1 mnt</button>' +
+            '<button type="button" onclick="geserRekamanCctv(600)">+10 mnt</button>' +
+            '</div>' +
+            '<form class="cctv-pilih-waktu" onsubmit="putarRekamanCctv(event)">' +
+            '<label>Tanggal<input type="date" id="rek-tanggal" required max="' + teksWaktuWib(sekarangWib()).slice(0, 10) + '" value="' + waktu.slice(0, 10) + '"></label>' +
+            '<label>Jam (WIB)<input type="time" id="rek-jam" required value="' + waktu.slice(11, 16) + '"></label>' +
+            '<button type="submit" class="btn btn-primary">Putar</button>' +
+            '</form>' +
+            '</div>'
+          : '') +
         '<div class="cctv-ch-grid">' +
         kamera.map(function (k) {
           const aktif = Number(k.ch) === Number(camAktif.ch);
@@ -1609,6 +1743,7 @@
         '</div>';
 
       document.getElementById('main-content').innerHTML = monitorHtml;
+      if (modeRekaman) tampilkanPosisiRekaman();
       pasangPlayerLiveCctvSetelahRender();
       if (sumberAktif && sumberAktif.tipe !== 'iframe') mulaiPantauStatusCctv();
     }

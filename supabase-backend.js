@@ -2613,6 +2613,7 @@
         streamUrl: p.cctv_stream_url || '',
         kamera: kamera,
         catatan: p.cctv_catatan || 'Pantauan Keamanan Lingkungan RT 04 / RW 23 Rindang Garden (8 CCTV Aktif)',
+        bolehRekaman: adalahPeranPengurusInti(user),
         bolehEdit: bolehEdit
       };
     },

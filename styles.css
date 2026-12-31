@@ -742,6 +742,48 @@
     cursor: pointer;
   }
   .cctv-aksi svg { width: 20px; height: 20px; }
+  .cctv-mode {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    max-width: 280px;
+    margin: 0 auto 12px;
+    padding: 4px;
+    border-radius: 12px;
+    background: #e5e7eb;
+  }
+  .cctv-mode button {
+    min-height: 40px;
+    border: none;
+    border-radius: 9px;
+    background: none;
+    color: var(--teks);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cctv-mode button[aria-pressed="true"] { background: var(--putih); color: #14532d; }
+  .cctv-posisi { margin-left: 10px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--teks); }
+  .cctv-screen video.cctv-lebar { object-fit: fill !important; }
+  .cctv-screen video.cctv-lebar:fullscreen {
+    padding: max(0px, calc((100vh - 56.25vw) / 2)) max(0px, calc((100vw - 177.78vh) / 2));
+  }
+  .cctv-rekaman { display: grid; gap: 12px; margin-bottom: 16px; }
+  .cctv-geser { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .cctv-geser button {
+    min-height: 44px;
+    border: 1px solid var(--abu-border);
+    border-radius: 10px;
+    background: var(--putih);
+    color: var(--teks);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .cctv-pilih-waktu { display: grid; grid-template-columns: 1.3fr 1fr auto; gap: 8px; align-items: end; }
+  .cctv-pilih-waktu label { min-width: 0; margin: 0; font-size: 13px; color: var(--abu-muted); }
+  .cctv-pilih-waktu input { width: 100%; min-width: 0; min-height: 44px; margin: 4px 0 0; font-size: 16px; }
+  .cctv-pilih-waktu .btn { min-height: 44px; margin: 0; }
   .cctv-ch-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
