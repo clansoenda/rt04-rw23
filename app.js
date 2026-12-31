@@ -1239,11 +1239,11 @@
         const isHlsOrMp4 = /\.m3u8(\?|$)|\.mp4(\?|$)/i.test(customUrl);
         return { tipe: isHlsOrMp4 ? 'video' : 'iframe', url: customUrl };
       }
-      // 2. Jika Gateway URL (go2rtc / Cloudflare Tunnel) sudah diisi -> otomatis arahkan ke stream.html?src=ch1..chN
+      // 2. Jika Gateway URL (go2rtc / Cloudflare Tunnel) sudah diisi -> otomatis arahkan ke stream.html?src=ch1..chN (MSE WebSocket + HLS ramah HTTPS Tunnel)
       const gw = String((d && d.gatewayUrl) || '').trim().replace(/\/+$/, '');
       if (gw) {
         const srcKode = encodeURIComponent((cam && cam.kode) || ('ch' + ((cam && cam.ch) || 1)));
-        return { tipe: 'iframe', url: gw + '/stream.html?src=' + srcKode + '&mode=mse,webrtc,hls' };
+        return { tipe: 'iframe', url: gw + '/stream.html?src=' + srcKode + '&mode=mse,hls' };
       }
       // 3. Fallback jika hanya mengisi 1 streamUrl global
       const globalUrl = String((d && d.streamUrl) || '').trim();
@@ -1386,11 +1386,7 @@
         '<span>' + (adaStreamAktif ? 'LIVE STREAM AKTIF' : 'SIAGA GATEWAY') + ' &bull; ' + esc((d.nama || 'CCTV RT 04').toUpperCase()) + '</span>' +
         '</div>' +
         '<div class="cctv-mode-group">' +
-        '<button type="button" class="cctv-mode-btn' + (cctvModeTampilan === 'single' ? ' active' : '') + '" onclick="gantiModeMonitorCctv(\'single\')">1 Kamera</button>' +
-        (kamera.length > 1
-          ? '<button type="button" class="cctv-mode-btn' + (cctvModeTampilan === 'quad' ? ' active' : '') + '" onclick="gantiModeMonitorCctv(\'quad\')">Grid 2&times;2</button>'
-          : '') +
-        '<button type="button" class="cctv-mode-btn" onclick="muatCctv()">Muat Ulang</button>' +
+        '<button type="button" class="cctv-mode-btn active" onclick="muatCctv()">Muat Ulang</button>' +
         (adaStreamAktif
           ? '<button type="button" class="cctv-mode-btn" onclick="layarPenuhMonitorCctv()">Layar Penuh</button>'
           : '') +
