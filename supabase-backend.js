@@ -1020,8 +1020,18 @@
         diperbarui_pada: now
       };
 
+      const { data: kkLama } = data.id
+        ? await sb.from('keluarga').select('kepala_keluarga').eq('id', idKk).maybeSingle()
+        : { data: null };
       const { error } = await sb.from('keluarga').upsert(rowKk, { onConflict: 'id' });
       if (error) throw new Error(error.message);
+
+      // Nama kepala keluarga juga tersimpan di daftar anggota: samakan keduanya
+      if (kkLama && kkLama.kepala_keluarga && kkLama.kepala_keluarga !== nama) {
+        const { error: galatNama } = await sb.from('warga').update({ nama: nama })
+          .eq('id_keluarga', idKk).eq('nama', kkLama.kepala_keluarga);
+        if (galatNama) throw new Error('Data keluarga tersimpan, tetapi nama di daftar anggota gagal diubah: ' + galatNama.message);
+      }
 
       await sb.from('keluarga_pribadi').upsert({
         id_keluarga: idKk,
@@ -1072,6 +1082,9 @@
 
       const idWrg = data.id ? String(data.id) : buatId('WRG');
       const statusAktif = data.statusAktif || 'Aktif';
+      const { data: wargaLama } = data.id
+        ? await sb.from('warga').select('nama').eq('id', idWrg).maybeSingle()
+        : { data: null };
       const { error } = await sb.from('warga').upsert({
         id: idWrg,
         id_keluarga: String(data.idKeluarga),
@@ -1094,6 +1107,13 @@
         no_wa: normWa(data.noWa)
       }, { onConflict: 'id_warga' });
       if (galatPribadi) throw new Error('Nama tersimpan, tetapi NIK, tanggal lahir, dan No WA gagal disimpan: ' + galatPribadi.message);
+
+      // Bila yang diganti namanya adalah kepala keluarga, kolom Kepala Keluarga ikut berubah
+      if (wargaLama && wargaLama.nama && wargaLama.nama !== nama) {
+        const { error: galatKepala } = await sb.from('keluarga').update({ kepala_keluarga: nama })
+          .eq('id', String(data.idKeluarga)).eq('kepala_keluarga', wargaLama.nama);
+        if (galatKepala) throw new Error('Data warga tersimpan, tetapi kolom Kepala Keluarga gagal diubah: ' + galatKepala.message);
+      }
 
       await catatLog(user, data.id ? 'UBAH_WARGA' : 'TAMBAH_WARGA', 'Warga', idWrg, 'Menyimpan warga ' + nama);
       return { id: idWrg };

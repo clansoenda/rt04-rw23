@@ -742,14 +742,23 @@
     // ============================================================
     var janjiDataWargaDenah = null;
 
+    // Data warga di memori dipakai ulang paling lama 30 detik, supaya perubahan dari perangkat lain ikut terlihat.
+    // wargaWaktu = 0 berarti isinya hasil pencarian (tidak lengkap), jadi tidak boleh dipakai ulang.
+    const UMUR_DATA_WARGA_MS = 30000;
+    function dataWargaMasihBaru() {
+      return Boolean(STATE.cache.warga && Array.isArray(STATE.cache.warga.keluarga) && STATE.cache.warga.keluarga.length > 0 &&
+        STATE.cache.wargaWaktu && Date.now() - STATE.cache.wargaWaktu < UMUR_DATA_WARGA_MS);
+    }
+
     function pastikanDataWargaDenah() {
-      if (STATE.cache.warga && Array.isArray(STATE.cache.warga.keluarga) && STATE.cache.warga.keluarga.length > 0) {
+      if (dataWargaMasihBaru()) {
         return Promise.resolve(STATE.cache.warga);
       }
       if (janjiDataWargaDenah) return janjiDataWargaDenah;
       janjiDataWargaDenah = api('warga.daftar', { cari: '', status: '' })
         .then(function (d) {
           STATE.cache.warga = d;
+          STATE.cache.wargaWaktu = Date.now();
           janjiDataWargaDenah = null;
           return d;
         })
@@ -2782,6 +2791,7 @@
 
       api('warga.daftar', filter || {}).then(function (d) {
         STATE.cache.warga = d;
+        STATE.cache.wargaWaktu = (filter && (filter.cari || filter.status)) ? 0 : Date.now();
         let actions = '';
         if (d.bolehEdit) {
           actions =
@@ -2987,7 +2997,7 @@
       if (!daftarKk || !daftarKk.length) return;
 
       // Pengunjung: anggota keluarga baru dimuat untuk rumah yang diklik
-      const perluMuat = d.modePublik ? daftarKk.filter(function (k) { return k.kepalaKeluarga && !k.anggotaDimuat; }) : [];
+      const perluMuat = d.modePublik ? daftarKk.filter(function (k) { return k.kepalaKeluarga && !(k.anggotaDimuat && Date.now() - k.anggotaDimuat < UMUR_DATA_WARGA_MS); }) : [];
       if (perluMuat.length) {
         bukaModal('Anggota Keluarga', '<div class="notice" id="muat-penghuni">Memuat anggota keluarga...</div>', { kompak: true });
         const penanda = document.getElementById('muat-penghuni');
@@ -2997,7 +3007,7 @@
         Promise.all(perluMuat.map(function (k) {
           return api('warga.penghuniRumah', { idKeluarga: k.id }).then(function (anggota) {
             k.anggota = anggota;
-            k.anggotaDimuat = true;
+            k.anggotaDimuat = Date.now();
           });
         })).then(function () {
           if (masihTerbuka()) tampilkanModalDaftarKeluarga(daftarKk);
@@ -3074,10 +3084,21 @@
     }
 
     window.bukaDetailAnggotaKeluarga = function (idKk) {
-      const d = STATE.cache.warga || {};
-      const kk = (d.keluarga || []).find(function (k) { return String(k.id) === String(idKk); });
-      if (!kk) return;
-      tampilkanModalDaftarKeluarga([kk]);
+      const tampilkan = function () {
+        const kk = ((STATE.cache.warga || {}).keluarga || []).find(function (k) { return String(k.id) === String(idKk); });
+        if (kk) tampilkanModalDaftarKeluarga([kk]);
+      };
+      // Pengunjung memuat anggota per rumah saat diklik; pengurus memakai data di memori, jadi segarkan bila sudah lama
+      if (!STATE.cache.warga || STATE.cache.warga.modePublik || dataWargaMasihBaru()) { tampilkan(); return; }
+      bukaModal('Anggota Keluarga', '<div class="notice" id="muat-penghuni">Memuat data terbaru...</div>', { kompak: true });
+      const penanda = document.getElementById('muat-penghuni');
+      const lanjut = function () {
+        if (penanda.isConnected && !document.getElementById('modal-backdrop').classList.contains('hidden')) tampilkan();
+      };
+      pastikanDataWargaDenah().then(lanjut).catch(function (err) {
+        toast('Data terbaru gagal dimuat, yang tampil data sebelumnya: ' + (err.message || ''), 'error');
+        lanjut();
+      });
     };
     window.pilihFilterWargaCepat = function (tab, status) {
       wargaTab = tab;
