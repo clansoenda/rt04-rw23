@@ -3175,6 +3175,11 @@
       const kkList = (STATE.cache.warga && STATE.cache.warga.keluarga) || [];
       const existing = id ? (STATE.cache.warga.warga || []).find(function (w) { return w.id === id; }) : null;
       const targetKk = existing ? existing.idKeluarga : (defaultIdKeluarga || '');
+      // Nilai lama yang tidak ada di pilihan (mis. "-") tetap ditampilkan agar tidak berubah diam-diam saat disimpan
+      const hubLama = existing ? String(existing.hubunganKeluarga || '') : '';
+      const daftarHub = ['Kepala Keluarga', 'Istri', 'Suami', 'Anak', 'Orang Tua', 'Famili Lain', 'Kost'];
+      if (hubLama && daftarHub.indexOf(hubLama) === -1) daftarHub.push(hubLama);
+      const lahirTakDikenal = existing && existing.tanggalLahir && !/^\d{4}-\d{2}-\d{2}$/.test(existing.tanggalLahir) ? String(existing.tanggalLahir) : '';
       const kkOptions = kkList.map(function (k) {
         return '<option value="' + esc(k.id) + '"' + (targetKk === k.id ? ' selected' : '') + '>' + esc((k.noRumah || '-') + (k.blok ? (' Blok ' + k.blok) : '') + ' — ' + k.kepalaKeluarga) + '</option>';
       }).join('');
@@ -3187,12 +3192,14 @@
         '</div>' +
         '<div class="form-row">' +
         '<div class="form-group"><label>Jenis Kelamin</label><select id="wrg-jk"><option value="L"' + (!existing || existing.jenisKelamin === 'L' ? ' selected' : '') + '>Laki-laki</option><option value="P"' + (existing && existing.jenisKelamin === 'P' ? ' selected' : '') + '>Perempuan</option></select></div>' +
-        '<div class="form-group"><label>Tanggal Lahir</label><input type="date" id="wrg-lahir" value="' + esc(existing ? existing.tanggalLahir : '') + '"></div>' +
+        '<div class="form-group"><label>Tanggal Lahir</label><input type="date" id="wrg-lahir" value="' + esc(existing && !lahirTakDikenal ? existing.tanggalLahir : '') + '" data-asli="' + esc(lahirTakDikenal) + '">' +
+        (lahirTakDikenal ? '<small>Tertulis "' + esc(lahirTakDikenal) + '", bukan tanggal yang benar. Mohon diisi ulang.</small>' : '') + '</div>' +
         '</div>' +
         '<div class="form-row">' +
-        '<div class="form-group"><label>Hubungan Keluarga</label><select id="wrg-hub">' +
-        ['Kepala Keluarga', 'Istri', 'Suami', 'Anak', 'Orang Tua', 'Famili Lain'].map(function (h) {
-          return '<option value="' + h + '"' + (existing && existing.hubunganKeluarga === h ? ' selected' : '') + '>' + h + '</option>';
+        '<div class="form-group"><label>Hubungan Keluarga</label><select id="wrg-hub" required>' +
+        (hubLama ? '' : '<option value="">Pilih hubungan</option>') +
+        daftarHub.map(function (h) {
+          return '<option value="' + esc(h) + '"' + (hubLama === h ? ' selected' : '') + '>' + esc(h) + '</option>';
         }).join('') + '</select></div>' +
         '<div class="form-group"><label>Nomor WhatsApp</label><input type="text" id="wrg-wa" value="' + esc(existing ? existing.noWa : '') + '"></div>' +
         '</div>' +
@@ -3212,7 +3219,7 @@
         nama: document.getElementById('wrg-nama').value,
         nik: document.getElementById('wrg-nik').value,
         jenisKelamin: document.getElementById('wrg-jk').value,
-        tanggalLahir: document.getElementById('wrg-lahir').value,
+        tanggalLahir: document.getElementById('wrg-lahir').value || document.getElementById('wrg-lahir').getAttribute('data-asli') || '',
         hubunganKeluarga: document.getElementById('wrg-hub').value,
         noWa: document.getElementById('wrg-wa').value,
         statusAktif: document.getElementById('wrg-status').value,

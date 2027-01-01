@@ -103,6 +103,22 @@
     return (NAMA_BULAN[idx] || parts[1]) + ' ' + parts[0];
   }
 
+  // Excel menyimpan tanggal sebagai angka hari (mis. 38261). Ubah ke YYYY-MM-DD; yang tidak dikenali dibiarkan apa adanya.
+  function rapikanTanggal(nilai) {
+    const s = String(nilai === undefined || nilai === null ? '' : nilai).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.substring(0, 10);
+    if (/^\d{5}(\.\d+)?$/.test(s)) {
+      return new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86400000).toISOString().substring(0, 10);
+    }
+    const m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+    if (m) {
+      const iso = m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+      const d = new Date(iso + 'T00:00:00Z');
+      if (!isNaN(d.getTime()) && d.toISOString().substring(0, 10) === iso) return iso;
+    }
+    return s;
+  }
+
   function hitungUsia(tglLahir) {
     const s = String(tglLahir || '').trim();
     if (!/^\d{4}-\d{2}-\d{2}/.test(s)) return null;
@@ -892,10 +908,13 @@
       if (errWrg) throw new Error(errWrg.message);
 
       // Mode Pengurus Terautentikasi: ambil pula data sensitif dari tabel *_pribadi
-      const [{ data: kkPrib }, { data: wrgPrib }] = await Promise.all([
+      const [{ data: kkPrib, error: errKkPrib }, { data: wrgPrib, error: errWrgPrib }] = await Promise.all([
         sb.from('keluarga_pribadi').select('*'),
         sb.from('warga_pribadi').select('*')
       ]);
+      // Jangan tampilkan data setengah jadi: formulir akan kosong dan menghapus NIK/tanggal lahir saat disimpan
+      if (errKkPrib) throw new Error(errKkPrib.message);
+      if (errWrgPrib) throw new Error(errWrgPrib.message);
       const kkPribMap = {};
       (kkPrib || []).forEach(function (p) { kkPribMap[p.id_keluarga] = p; });
       const wrgPribMap = {};
@@ -930,8 +949,8 @@
           nik: pr.nik || '',
           nama: w.nama || '',
           jenisKelamin: w.jenis_kelamin || 'L',
-          tanggalLahir: pr.tanggal_lahir || '',
-          usia: hitungUsia(pr.tanggal_lahir),
+          tanggalLahir: rapikanTanggal(pr.tanggal_lahir),
+          usia: hitungUsia(rapikanTanggal(pr.tanggal_lahir)),
           hubunganKeluarga: w.hubungan_keluarga || 'Anggota',
           noWa: pr.no_wa || '',
           setujuWhatsApp: Boolean(w.setuju_whatsapp),
@@ -1068,12 +1087,13 @@
       }, { onConflict: 'id' });
       if (error) throw new Error(error.message);
 
-      await sb.from('warga_pribadi').upsert({
+      const { error: galatPribadi } = await sb.from('warga_pribadi').upsert({
         id_warga: idWrg,
         nik: String(data.nik || '').trim(),
-        tanggal_lahir: String(data.tanggalLahir || '').trim(),
+        tanggal_lahir: rapikanTanggal(data.tanggalLahir),
         no_wa: normWa(data.noWa)
       }, { onConflict: 'id_warga' });
+      if (galatPribadi) throw new Error('Nama tersimpan, tetapi NIK, tanggal lahir, dan No WA gagal disimpan: ' + galatPribadi.message);
 
       await catatLog(user, data.id ? 'UBAH_WARGA' : 'TAMBAH_WARGA', 'Warga', idWrg, 'Menyimpan warga ' + nama);
       return { id: idWrg };
@@ -1166,7 +1186,7 @@
         const namaWarga = idx('namawarga') > -1 ? String(row[idx('namawarga')] || '').trim() || namaKk : namaKk;
         const hubungan = idx('hubungan') > -1 ? String(row[idx('hubungan')] || 'Kepala Keluarga').trim() : 'Kepala Keluarga';
         const jk = idx('jk') > -1 ? String(row[idx('jk')] || 'L').trim().toUpperCase() : 'L';
-        const tglLahir = idx('tanggallahir') > -1 ? String(row[idx('tanggallahir')] || '').trim() : '';
+        const tglLahir = idx('tanggallahir') > -1 ? rapikanTanggal(row[idx('tanggallahir')]) : '';
 
         const rawSetuju = iSetuju !== undefined ? String(row[iSetuju] === undefined || row[iSetuju] === null ? '' : row[iSetuju]).trim() : '';
         const adaSetuju = rawSetuju !== '';
