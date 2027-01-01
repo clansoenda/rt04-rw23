@@ -1179,134 +1179,253 @@
       return { ok: true, setujuWhatsApp: keBoolean(payload && payload.setuju) };
     },
 
+    // payload.periksa = true: hanya menghitung apa yang akan berubah, tanpa menyimpan
     'warga.imporExcel': async function (payload) {
       const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
       const rows = payload && payload.rows;
       if (!Array.isArray(rows) || rows.length < 2) {
         throw new Error('Gunakan unggah file Excel (.xlsx) yang memiliki minimal 1 baris data.');
       }
-      const headers = rows[0].map(function (h) { return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, ''); });
-      const idx = function (n) { return headers.indexOf(n); };
-      const iNama = [idx('kepalakeluarga'), idx('nama'), idx('namakepalakeluarga')].find(function (i) { return i > -1; });
-      if (iNama === undefined) throw new Error('Kolom header "kepalaKeluarga" tidak ditemukan.');
 
-      let iSetuju = [idx('setujuwhatsapp'), idx('setujuwa'), idx('persetujuanwa')].find(function (i) { return i > -1; });
-      if (iSetuju === undefined) {
-        const fz = headers.findIndex(function (h) { return h.indexOf('setuju') > -1 && h.indexOf('wa') > -1; });
-        if (fz > -1) iSetuju = fz;
-      }
-      let iPerangkat = [idx('perangkatrt'), idx('perangkat'), idx('bebasiuran')].find(function (i) { return i > -1; });
-      if (iPerangkat === undefined) {
-        const fp = headers.findIndex(function (h) { return h.indexOf('perangkat') > -1; });
-        if (fp > -1) iPerangkat = fp;
-      }
-      const iStatus = [idx('status'), idx('statusaktif')].find(function (i) { return i > -1; });
-
-      const { data: existingKk } = await sb.from('keluarga').select('*');
-      const kkByRumah = {};
-      (existingKk || []).forEach(function (k) {
-        const key = String(k.blok || '').trim().toUpperCase() + '|' + String(k.no_rumah || '').replace(/^#/, '').trim().toUpperCase();
-        if (key !== '|') kkByRumah[key] = k;
+      // ---------- 1. Baca isi file ----------
+      const bakuHeader = function (h) { return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+      // File hasil ekspor punya baris judul di atas header
+      const barisHeader = rows.slice(0, 15).findIndex(function (r) {
+        const h = (r || []).map(bakuHeader);
+        return h.indexOf('kepalakeluarga') > -1 || h.indexOf('namakepalakeluarga') > -1 || h.indexOf('nama') > -1;
       });
+      if (barisHeader < 0) throw new Error('Kolom header "kepalaKeluarga" tidak ditemukan.');
+      const headers = rows[barisHeader].map(bakuHeader);
+      const kolom = function () {
+        for (let i = 0; i < arguments.length; i++) {
+          const n = headers.indexOf(arguments[i]);
+          if (n > -1) return n;
+        }
+        return -1;
+      };
+      let iSetuju = kolom('setujuwhatsapp', 'setujuwa', 'persetujuanwa');
+      if (iSetuju < 0) iSetuju = headers.findIndex(function (h) { return h.indexOf('setuju') > -1 && h.indexOf('wa') > -1; });
+      let iPerangkat = kolom('perangkatrt', 'perangkat', 'bebasiuran');
+      if (iPerangkat < 0) iPerangkat = headers.findIndex(function (h) { return h.indexOf('perangkat') > -1; });
+      const K = {
+        namaKk: kolom('kepalakeluarga', 'namakepalakeluarga', 'nama'), namaWarga: kolom('namawarga'),
+        blok: kolom('blok'), no: kolom('norumah'), alamat: kolom('alamat'), rt: kolom('rt'), rw: kolom('rw'),
+        noKk: kolom('nokk'), nik: kolom('nonik', 'nik'), wa: kolom('nowa'), hub: kolom('hubungan'),
+        jk: kolom('jk', 'jeniskelamin'), lahir: kolom('tanggallahir'), status: kolom('status', 'statusaktif'),
+        setuju: iSetuju, perangkat: iPerangkat
+      };
 
-      const { data: existingWrg } = await sb.from('warga').select('*');
+      const kunciRumah = function (blok, no) {
+        const b = String(blok || '').toUpperCase().replace(/BLOK/, '').replace(/\s/g, '');
+        const n = String(no || '').toUpperCase().replace(/[#\s]/g, '').replace(/^0+/, '');
+        return b && n ? b + '|' + n : '';
+      };
+      const bakuNama = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+      const nikSah = function (s) { return /^\d{16}$/.test(String(s || '')); };
+      const adalahKepala = function (h) { return String(h || '').trim().toLowerCase() === 'kepala keluarga'; };
+
+      const orangFile = [];
+      const masalah = [];
+      for (let r = barisHeader + 1; r < rows.length; r++) {
+        const row = rows[r] || [];
+        const sel = function (i) {
+          const s = i > -1 && row[i] !== undefined && row[i] !== null ? String(row[i]).trim() : '';
+          return s;
+        };
+        const isi = function (i) { const s = sel(i); return s === '-' ? '' : s; };
+        const namaKk = sel(K.namaKk);
+        if (!namaKk) {
+          if (sel(K.namaWarga)) masalah.push('Baris ' + (r + 1) + ': kolom Kepala Keluarga kosong.');
+          continue;
+        }
+        const kunci = kunciRumah(sel(K.blok), sel(K.no));
+        if (!kunci) {
+          masalah.push('Baris ' + (r + 1) + ': Blok atau No Rumah kosong.');
+          continue;
+        }
+        const st = sel(K.status);
+        const nama = sel(K.namaWarga) || namaKk;
+        let hub = sel(K.hub);
+        if (!hub && (K.hub < 0 || bakuNama(nama) === bakuNama(namaKk))) hub = 'Kepala Keluarga';
+        orangFile.push({
+          baris: r + 1, kunci: kunci, blok: sel(K.blok), no: sel(K.no), namaKk: namaKk, nama: nama, hub: hub,
+          alamat: isi(K.alamat), rt: isi(K.rt), rw: isi(K.rw), noKk: isi(K.noKk), nik: isi(K.nik), wa: normWa(isi(K.wa)),
+          jk: isi(K.jk).toUpperCase().charAt(0), lahir: K.lahir > -1 ? rapikanTanggal(isi(K.lahir)) : '',
+          status: !st || st === '-' ? '' : (/kosong/i.test(st) ? 'Rumah Kosong' : (/pindah/i.test(st) ? 'Pindah' : 'Aktif')),
+          setuju: isi(K.setuju) ? keBoolean(isi(K.setuju)) : null,
+          perangkat: isi(K.perangkat) ? keBoolean(isi(K.perangkat)) : null
+        });
+      }
+
+      // ---------- 2. Baca data yang sudah ada ----------
+      const hasilBaca = await Promise.all(['keluarga', 'warga', 'keluarga_pribadi', 'warga_pribadi'].map(function (t) {
+        return sb.from(t).select('*');
+      }));
+      // Tanpa data lama, semua orang akan dianggap baru dan tersimpan dobel
+      hasilBaca.forEach(function (h) {
+        if (h.error || !h.data) throw new Error('Data lama gagal dibaca, impor dibatalkan. ' + (h.error ? h.error.message : ''));
+      });
+      const kkLama = {};
+      hasilBaca[0].data.forEach(function (k) {
+        const q = kunciRumah(k.blok, k.no_rumah);
+        if (q && (!kkLama[q] || (kkLama[q].status_aktif === 'Pindah' && k.status_aktif !== 'Pindah'))) kkLama[q] = k;
+      });
+      const kkPrib = {};
+      hasilBaca[2].data.forEach(function (p) { kkPrib[p.id_keluarga] = p; });
+      const wrgPrib = {};
+      hasilBaca[3].data.forEach(function (p) { wrgPrib[p.id_warga] = p; });
+
+      // ---------- 3. Cocokkan per rumah ----------
+      const perRumah = {};
+      orangFile.forEach(function (o) { (perRumah[o.kunci] = perRumah[o.kunci] || []).push(o); });
+
+      const simpanKk = [], simpanKkPrib = [], simpanWrg = [], simpanWrgPrib = [], idPindah = [], idPerangkat = [];
+      const ringkas = { rumahBaru: [], orangBaru: [], gantiNama: [], dipindahkan: [], tidakAdaDiExcel: [] };
       let ditambah = 0;
       let diperbarui = 0;
 
-      for (let r = 1; r < rows.length; r++) {
-        const row = rows[r];
-        if (!row || !row.length) continue;
-        const namaKk = String(row[iNama] || '').trim();
-        if (!namaKk) continue;
+      Object.keys(perRumah).forEach(function (kunci) {
+        const grup = perRumah[kunci];
+        const rumah = grup[0].blok.toUpperCase() + ' #' + grup[0].no.replace(/^#/, '');
+        const lama = kkLama[kunci] || null;
+        const idKk = lama ? lama.id : buatId('KK');
+        const sisa = hasilBaca[1].data.filter(function (w) { return w.id_keluarga === idKk; });
+        sisa.sort(function (a, b) { return (a.status_aktif === 'Aktif' ? 0 : 1) - (b.status_aktif === 'Aktif' ? 0 : 1); });
 
-        const blok = idx('blok') > -1 ? String(row[idx('blok')] || '').trim() : '';
-        const noRumah = idx('norumah') > -1 ? String(row[idx('norumah')] || '').trim() : '';
-        const alamat = idx('alamat') > -1 ? String(row[idx('alamat')] || '').trim() : '';
-        const rt = String((idx('rt') > -1 ? row[idx('rt')] : '') || '04').trim();
-        const rw = String((idx('rw') > -1 ? row[idx('rw')] : '') || '23').trim();
-        const noKk = idx('nokk') > -1 ? String(row[idx('nokk')] || '').trim() : '';
-        const nik = idx('nonik') > -1 ? String(row[idx('nonik')] || '').trim() : (idx('nik') > -1 ? String(row[idx('nik')] || '').trim() : '');
-        const noWa = normWa(idx('nowa') > -1 ? row[idx('nowa')] : '');
-        const namaWarga = idx('namawarga') > -1 ? String(row[idx('namawarga')] || '').trim() || namaKk : namaKk;
-        const hubungan = idx('hubungan') > -1 ? String(row[idx('hubungan')] || 'Kepala Keluarga').trim() : 'Kepala Keluarga';
-        const jk = idx('jk') > -1 ? String(row[idx('jk')] || 'L').trim().toUpperCase() : 'L';
-        const tglLahir = idx('tanggallahir') > -1 ? rapikanTanggal(row[idx('tanggallahir')]) : '';
+        const cocokkan = function (kunciFile, kunciLama, harusUnik) {
+          grup.forEach(function (o) {
+            const q = kunciFile(o);
+            if (o.lama || !q) return;
+            const calon = sisa.filter(function (w) { return kunciLama(w) === q; });
+            if (!calon.length) return;
+            if (harusUnik && (calon.length > 1 || grup.filter(function (x) { return kunciFile(x) === q; }).length > 1)) return;
+            o.lama = calon[0];
+            sisa.splice(sisa.indexOf(calon[0]), 1);
+          });
+        };
+        const pr = function (w) { return wrgPrib[w.id] || {}; };
+        // Satu NIK yang dipakai beberapa anggota tidak dipakai sebagai patokan
+        cocokkan(function (o) { return nikSah(o.nik) ? o.nik : ''; }, function (w) { return String(pr(w).nik || '').trim(); }, true);
+        cocokkan(function (o) { return bakuNama(o.nama); }, function (w) { return bakuNama(w.nama); }, false);
+        // Nama dan NIK berubah, tetapi hubungan dan tanggal lahir masih sama: orang yang sama
+        cocokkan(
+          function (o) { return /^\d{4}-\d{2}-\d{2}$/.test(o.lahir) && o.hub ? o.hub.toLowerCase() + '|' + o.lahir : ''; },
+          function (w) { return String(w.hubungan_keluarga || '').toLowerCase() + '|' + rapikanTanggal(pr(w).tanggal_lahir); }, true
+        );
 
-        const rawSetuju = iSetuju !== undefined ? String(row[iSetuju] === undefined || row[iSetuju] === null ? '' : row[iSetuju]).trim() : '';
-        const adaSetuju = rawSetuju !== '';
-        const setujuVal = adaSetuju ? keBoolean(rawSetuju) : false;
+        grup.forEach(function (o) {
+          if (!o.hub && o.lama) o.hub = o.lama.hubungan_keluarga || '';
+          if (!o.hub) masalah.push('Baris ' + o.baris + ' (' + rumah + ', ' + o.nama + '): kolom Hubungan kosong.');
+        });
+        const kepala = grup.filter(function (o) { return adalahKepala(o.hub) && o.status !== 'Pindah'; });
+        if (kepala.length > 1) {
+          masalah.push(rumah + ': ada ' + kepala.length + ' kepala keluarga di Excel (' + kepala.map(function (o) { return o.nama; }).join(', ') + ').');
+        }
+        const namaDilihat = {};
+        grup.forEach(function (o) {
+          const q = bakuNama(o.nama);
+          if (q && namaDilihat[q]) masalah.push('Baris ' + o.baris + ' (' + rumah + '): ' + o.nama + ' tertulis dua kali.');
+          namaDilihat[q] = true;
+        });
 
-        const rawPerangkat = iPerangkat !== undefined ? String(row[iPerangkat] === undefined || row[iPerangkat] === null ? '' : row[iPerangkat]).trim() : '';
-        const adaPerangkat = rawPerangkat !== '';
-        const perangkatVal = adaPerangkat ? keBoolean(rawPerangkat) : false;
+        const utama = kepala[0] || grup.find(function (o) { return o.status !== 'Pindah'; }) || grup[0];
+        // Status "Pindah" milik satu anggota tidak boleh mengubah status rumahnya
+        const adaStatus = [utama].concat(grup).find(function (o) { return o.status && o.status !== 'Pindah'; });
+        const semuaPindah = grup.every(function (o) { return o.status === 'Pindah'; });
+        const statusRumah = adaStatus ? adaStatus.status : (semuaPindah ? 'Pindah' : (lama ? lama.status_aktif : 'Aktif'));
+        const pilih = function (f, cadangan) {
+          if (utama[f] !== null && utama[f] !== '') return utama[f];
+          const o = grup.find(function (x) { return x[f] !== null && x[f] !== ''; });
+          return o ? o[f] : cadangan;
+        };
+        const setujuRumah = Boolean(pilih('setuju', lama ? lama.setuju_whatsapp : false));
+        const perangkatRumah = Boolean(pilih('perangkat', lama ? lama.perangkat_rt : false));
+        const rt = pilih('rt', (lama && lama.rt) || '04');
+        const rw = pilih('rw', (lama && lama.rw) || '23');
 
-        const rawSt = iStatus !== undefined ? String(row[iStatus] || '').trim() : '';
-        const statusVal = /kosong/i.test(rawSt) ? 'Rumah Kosong' : (/pindah/i.test(rawSt) ? 'Pindah' : 'Aktif');
-        const adalahKepala = hubungan.toLowerCase() === 'kepala keluarga';
-
-        const keyRumah = blok.toUpperCase() + '|' + noRumah.replace(/^#/, '').toUpperCase();
-        const lama = keyRumah !== '|' ? kkByRumah[keyRumah] : null;
-        let idKk = lama ? lama.id : buatId('KK');
-
-        const setujuFinal = lama
-          ? (adaSetuju ? (adalahKepala ? setujuVal : (setujuVal || lama.setuju_whatsapp)) : lama.setuju_whatsapp)
-          : setujuVal;
-        const perangkatFinal = lama
-          ? (adaPerangkat ? (adalahKepala ? perangkatVal : (perangkatVal || lama.perangkat_rt)) : lama.perangkat_rt)
-          : perangkatVal;
-
-        const savedKk = {
+        simpanKk.push({
           id: idKk,
-          kepala_keluarga: namaKk,
-          blok: blok || (lama ? lama.blok : ''),
-          no_rumah: noRumah || (lama ? lama.no_rumah : ''),
-          alamat: alamat || (lama ? lama.alamat : ''),
+          kepala_keluarga: kepala[0] ? kepala[0].nama : utama.namaKk,
+          blok: lama ? lama.blok : utama.blok,
+          no_rumah: lama ? lama.no_rumah : utama.no,
+          alamat: pilih('alamat', (lama && lama.alamat) || ''),
           rt: rt,
           rw: rw,
-          setuju_whatsapp: setujuFinal,
-          perangkat_rt: perangkatFinal,
-          status_aktif: rawSt ? statusVal : (lama ? lama.status_aktif : 'Aktif'),
+          setuju_whatsapp: setujuRumah,
+          perangkat_rt: perangkatRumah,
+          status_aktif: statusRumah,
           diperbarui_pada: new Date().toISOString()
-        };
-        await sb.from('keluarga').upsert(savedKk, { onConflict: 'id' });
-        if (noKk || noWa || !lama) {
-          const patchPrib = { id_keluarga: idKk };
-          if (noKk) patchPrib.no_kk = noKk;
-          if (noWa) patchPrib.no_wa = noWa;
-          await sb.from('keluarga_pribadi').upsert(patchPrib, { onConflict: 'id_keluarga' });
-        }
-        if (perangkatFinal) {
-          await sb.from('tagihan').delete().eq('id_keluarga', idKk).lte('terbayar', 0).neq('status', 'Lunas');
-        }
-        if (lama) diperbarui++; else ditambah++;
-        kkByRumah[keyRumah] = savedKk;
+        });
+        const kkP = kkPrib[idKk] || {};
+        simpanKkPrib.push({ id_keluarga: idKk, no_kk: pilih('noKk', kkP.no_kk || ''), no_wa: pilih('wa', kkP.no_wa || '') });
+        if (perangkatRumah) idPerangkat.push(idKk);
+        if (lama) diperbarui++; else { ditambah++; ringkas.rumahBaru.push(rumah); }
+        if (statusRumah === 'Rumah Kosong') return;
 
-        if (statusVal !== 'Rumah Kosong') {
-          const wrgLama = (existingWrg || []).find(function (w) {
-            return w.id_keluarga === idKk && w.nama.toLowerCase() === namaWarga.toLowerCase();
-          });
-          const idWrg = wrgLama ? wrgLama.id : buatId('WRG');
-          await sb.from('warga').upsert({
-            id: idWrg,
+        grup.forEach(function (o) {
+          const w = o.lama;
+          const p = w ? pr(w) : {};
+          const id = w ? w.id : buatId('WRG');
+          const nik = o.nik || p.nik || '';
+          // Kolom JK kosong: pakai data lama, lalu NIK (tanggal lahir perempuan ditambah 40), lalu hubungan
+          const jk = o.jk === 'P' || o.jk === 'L' ? o.jk
+            : ((w && w.jenis_kelamin) || (nikSah(nik) ? (Number(nik.substring(6, 8)) > 40 ? 'P' : 'L') : (/istri/i.test(o.hub) ? 'P' : 'L')));
+          if (!w) ringkas.orangBaru.push(rumah + ' ' + o.nama + ' (' + o.hub + ')');
+          else if (String(w.nama).trim() !== o.nama) ringkas.gantiNama.push(rumah + ' ' + w.nama + ' → ' + o.nama);
+          simpanWrg.push({
+            id: id,
             id_keluarga: idKk,
-            nama: namaWarga,
-            jenis_kelamin: jk === 'P' ? 'P' : 'L',
-            hubungan_keluarga: hubungan,
-            setuju_whatsapp: setujuFinal,
+            nama: o.nama,
+            jenis_kelamin: jk,
+            hubungan_keluarga: o.hub,
+            setuju_whatsapp: o.setuju !== null ? o.setuju : (w ? Boolean(w.setuju_whatsapp) : setujuRumah),
             rt: rt,
             rw: rw,
-            status_aktif: savedKk.status_aktif
-          }, { onConflict: 'id' });
-          await sb.from('warga_pribadi').upsert({
-            id_warga: idWrg,
-            nik: nik,
-            tanggal_lahir: tglLahir,
-            no_wa: noWa
-          }, { onConflict: 'id_warga' });
-        }
-      }
+            status_aktif: o.status === 'Pindah' ? 'Pindah' : statusRumah
+          });
+          simpanWrgPrib.push({
+            id_warga: id, nik: nik, tanggal_lahir: o.lahir || rapikanTanggal(p.tanggal_lahir), no_wa: o.wa || p.no_wa || ''
+          });
+        });
 
-      return { ditambah: ditambah, diperbarui: diperbarui, gagal: [] };
+        // Kepala keluarga aktif yang lama tidak ada lagi di Excel: penghuninya berganti, yang lama ditandai Pindah
+        const aktifTersisa = sisa.filter(function (w) { return w.status_aktif === 'Aktif'; });
+        const berganti = kepala.length === 1 && aktifTersisa.some(function (w) { return adalahKepala(w.hubungan_keluarga); });
+        aktifTersisa.forEach(function (w) {
+          const teks = rumah + ' ' + w.nama + ' (' + w.hubungan_keluarga + ')';
+          if (berganti) { idPindah.push(w.id); ringkas.dipindahkan.push(teks); } else ringkas.tidakAdaDiExcel.push(teks);
+        });
+      });
+
+      if (masalah.length) {
+        throw new Error('Impor dibatalkan, tidak ada data yang berubah. Perbaiki dulu di Excel:\n' +
+          masalah.slice(0, 8).join('\n') + (masalah.length > 8 ? '\n… dan ' + (masalah.length - 8) + ' lainnya.' : ''));
+      }
+      if (!simpanKk.length) throw new Error('Tidak ada baris data yang bisa diimpor.');
+
+      const hasil = { ditambah: ditambah, diperbarui: diperbarui, gagal: [], ringkas: ringkas };
+      if (payload.periksa) return hasil;
+
+      // ---------- 4. Simpan ----------
+      const wajibBerhasil = async function (kueri) {
+        const h = await kueri;
+        if (h.error) throw new Error('Impor berhenti di tengah: ' + h.error.message + ' Ulangi impor dengan file yang sama.');
+      };
+      await wajibBerhasil(sb.from('keluarga').upsert(simpanKk, { onConflict: 'id' }));
+      await wajibBerhasil(sb.from('keluarga_pribadi').upsert(simpanKkPrib, { onConflict: 'id_keluarga' }));
+      if (idPindah.length) {
+        await wajibBerhasil(sb.from('warga').update({ status_aktif: 'Pindah', tanggal_pindah: tanggalHariIni() }).in('id', idPindah));
+      }
+      if (simpanWrg.length) {
+        await wajibBerhasil(sb.from('warga').upsert(simpanWrg, { onConflict: 'id' }));
+        await wajibBerhasil(sb.from('warga_pribadi').upsert(simpanWrgPrib, { onConflict: 'id_warga' }));
+      }
+      if (idPerangkat.length) {
+        await wajibBerhasil(sb.from('tagihan').delete().in('id_keluarga', idPerangkat).lte('terbayar', 0).neq('status', 'Lunas'));
+      }
+      await catatLog(user, 'IMPOR_WARGA', 'WARGA', '', 'Impor Excel: ' + simpanKk.length + ' rumah, ' +
+        ringkas.orangBaru.length + ' orang baru, ' + idPindah.length + ' ditandai pindah');
+      return hasil;
     },
 
     'warga.eksporExcel': async function () {

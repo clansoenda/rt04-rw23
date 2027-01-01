@@ -3304,7 +3304,7 @@
 
     window.bukaModalImporExcel = function () {
       const html =
-        '<div class="notice">Kolom header wajib: <code>kepalaKeluarga</code>. Kolom lainnya: <code>blok, noRumah, noKk, noNik, alamat, rt, rw, noWa, setujuWhatsApp, perangkatRt</code> (isi <code>Ya</code> untuk Perangkat RT bebas iuran).<br><strong>Catatan:</strong> Jika <strong>Blok &amp; No Rumah</strong> sudah ada, data lama otomatis <strong>ditimpa</strong> dengan data baru.</div>' +
+        '<div class="notice">Kolom header wajib: <code>kepalaKeluarga</code>. Kolom lainnya: <code>blok, noRumah, noKk, noNik, alamat, rt, rw, noWa, setujuWhatsApp, perangkatRt</code> (isi <code>Ya</code> untuk Perangkat RT bebas iuran).<br><strong>Catatan:</strong> Jika <strong>Blok &amp; No Rumah</strong> sudah ada, datanya diperbarui; kolom yang kosong tidak menghapus data lama. Perubahan ditampilkan dulu sebelum disimpan.</div>' +
         '<div style="margin-bottom:14px;">' +
         '<button type="button" class="btn btn-secondary btn-sm" onclick="unduhTemplateExcelWarga()">Unduh Template Excel (.xlsx)</button>' +
         '</div>' +
@@ -3343,15 +3343,38 @@
           const wb = XLSX.read(data, { type: 'array' });
           const sheetName = wb.SheetNames[0];
           const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
-          api('warga.imporExcel', { rows: rows }).then(function (res) {
-            tutupModal();
-            toast('Impor Excel selesai: ' + (res.ditambah || 0) + ' baru, ' + (res.diperbarui || 0) + ' ditimpa.');
-            muatWarga();
-          }).catch(function (err) {
+          const tampilkanGalat = function (err) {
             btn.disabled = false;
             btn.textContent = 'Impor dari File Excel';
-            toast(err.message, 'error');
-          });
+            if (String(err.message).indexOf('\n') > -1) alert(err.message);
+            else toast(err.message, 'error');
+          };
+          // Periksa dulu, tampilkan apa yang akan berubah, baru simpan setelah disetujui
+          api('warga.imporExcel', { rows: rows, periksa: true }).then(function (cek) {
+            const r = cek.ringkas;
+            const bagian = function (judul, isi) {
+              if (!isi.length) return '';
+              return '\n\n' + judul + ': ' + isi.length + '\n' + isi.slice(0, 6).map(function (t) { return '• ' + t; }).join('\n') +
+                (isi.length > 6 ? '\n… dan ' + (isi.length - 6) + ' lainnya' : '');
+            };
+            const pesan = 'Impor ' + (cek.ditambah + cek.diperbarui) + ' rumah?' +
+              bagian('Rumah baru', r.rumahBaru) +
+              bagian('Orang baru', r.orangBaru) +
+              bagian('Ganti nama', r.gantiNama) +
+              bagian('Penghuni lama ditandai Pindah', r.dipindahkan) +
+              bagian('Ada di situs, tidak ada di Excel (dibiarkan)', r.tidakAdaDiExcel);
+            if (!confirm(pesan)) {
+              btn.disabled = false;
+              btn.textContent = 'Impor dari File Excel';
+              return;
+            }
+            btn.textContent = 'Menyimpan...';
+            return api('warga.imporExcel', { rows: rows }).then(function (res) {
+              tutupModal();
+              toast('Impor Excel selesai: ' + (res.ditambah || 0) + ' rumah baru, ' + (res.diperbarui || 0) + ' rumah diperbarui.');
+              muatWarga();
+            });
+          }).catch(tampilkanGalat);
         } catch (errRead) {
           btn.disabled = false;
           btn.textContent = 'Impor dari File Excel';
