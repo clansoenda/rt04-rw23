@@ -151,6 +151,24 @@
     return 0;
   }
 
+  // Urutan dalam satu keluarga: kepala keluarga, istri/suami, anak (tertua dulu), lalu lainnya
+  function bobotHubungan(hubungan) {
+    const h = String(hubungan || '').toLowerCase();
+    if (h.indexOf('kepala keluarga') > -1) return 1;
+    if (h.indexOf('istri') > -1 || h.indexOf('suami') > -1) return 2;
+    if (h.indexOf('anak') > -1) return 3;
+    return 4;
+  }
+
+  function bandingkanAnggotaKeluarga(a, b) {
+    const selisih = bobotHubungan(a.hubunganKeluarga) - bobotHubungan(b.hubunganKeluarga);
+    if (selisih !== 0) return selisih;
+    const la = /^\d{4}-\d{2}-\d{2}$/.test(a.tanggalLahir) ? a.tanggalLahir : '9999';
+    const lb = /^\d{4}-\d{2}-\d{2}$/.test(b.tanggalLahir) ? b.tanggalLahir : '9999';
+    if (la !== lb) return la < lb ? -1 : 1;
+    return String(a.nama || '').localeCompare(String(b.nama || ''));
+  }
+
   function bandingkanBlokNoRumah(a, b) {
     const cmpBlok = bandingkanTeksAlami(a.blok, b.blok);
     if (cmpBlok !== 0) return cmpBlok;
@@ -989,6 +1007,12 @@
       }
 
       keluargaList.sort(bandingkanBlokNoRumah);
+      const urutanRumah = {};
+      (kkRows || []).slice().sort(bandingkanBlokNoRumah).forEach(function (k, i) { urutanRumah[k.id] = i; });
+      wargaList.sort(function (a, b) {
+        if (a.idKeluarga !== b.idKeluarga) return (urutanRumah[a.idKeluarga] || 0) - (urutanRumah[b.idKeluarga] || 0);
+        return bandingkanAnggotaKeluarga(a, b);
+      });
       const bolehEdit = ['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris'].indexOf(sesi.peran) > -1;
       return { modePublik: false, keluarga: keluargaList, warga: wargaList, bolehEdit: bolehEdit };
     },
@@ -1307,11 +1331,7 @@
       let nomor = 1;
 
       data.keluarga.forEach(function (kk) {
-        const anggota = (wargaByKk[kk.id] || []).slice().sort(function (a, b) {
-          const ak = String(a.hubunganKeluarga || '').toLowerCase() === 'kepala keluarga' ? 0 : 1;
-          const bk = String(b.hubunganKeluarga || '').toLowerCase() === 'kepala keluarga' ? 0 : 1;
-          return ak !== bk ? ak - bk : a.nama.localeCompare(b.nama);
-        });
+        const anggota = (wargaByKk[kk.id] || []).slice().sort(bandingkanAnggotaKeluarga);
         if (anggota.length) {
           anggota.forEach(function (w) {
             rows.push([
