@@ -667,6 +667,7 @@
         ? ('<div class="portal-admin-bar"><div class="portal-admin-quick">' +
           '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'whatsapp\')">' + ICONS.whatsapp + '<span>Pengingat WA</span></button>' +
           '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'setorrw\')">' + ICONS.setorrw + '<span>Setor RW &amp; Honor</span></button>' +
+          '<button type="button" class="portal-admin-pill" onclick="bukaHalaman(\'log\')">' + ICONS.log + '<span>Log Aktivitas</span></button>' +
           '<button type="button" class="portal-admin-pill" onclick="bukaModalUbahSandi()"><span>Ubah Sandi</span></button>' +
           '<button type="button" class="portal-admin-pill" onclick="keluarAplikasi()" style="background:rgba(185,28,28,0.65);border-color:rgba(255,255,255,0.5);"><span>Keluar (' + esc(STATE.user.nama) + ')</span></button>' +
           '</div></div>')
@@ -683,6 +684,7 @@
           '<span class="dhero-admin-label">Menu Pengurus (' + esc(STATE.user.nama) + '):</span>' +
           '<button type="button" class="dhero-admin-btn" onclick="bukaHalaman(\'whatsapp\')">' + ICONS.whatsapp + '<span>Pengingat WA</span></button>' +
           '<button type="button" class="dhero-admin-btn" onclick="bukaHalaman(\'setorrw\')">' + ICONS.setorrw + '<span>Setor RW &amp; Honor</span></button>' +
+          '<button type="button" class="dhero-admin-btn" onclick="bukaHalaman(\'log\')">' + ICONS.log + '<span>Log Aktivitas</span></button>' +
           '<button type="button" class="dhero-admin-btn" onclick="bukaModalUbahSandi()"><span>Ubah Sandi</span></button>' +
           '<button type="button" class="dhero-admin-btn dhero-admin-danger" onclick="keluarAplikasi()"><span>Keluar</span></button>' +
           '</div>')
@@ -6039,7 +6041,7 @@
       api('pengaturan.ambil', {}).then(function (d) {
         STATE.cache.pengaturan = d;
         const p = d.pengaturan;
-        let actions = '';
+        let actions = '<button class="btn btn-secondary btn-sm" onclick="bukaHalaman(\'log\')">Log Aktivitas</button>';
         if (d.bolehEditPengaturan) {
           actions += '<button class="btn btn-secondary btn-sm" onclick="jalankanBackupDb()">Unduh Cadangan Data</button>';
         }
