@@ -21,6 +21,7 @@
 
     // Ikon SVG konsisten
     const ICONS = {
+      log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v2H8V5a1 1 0 0 1 1-1z"/><path d="M16 5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="M8 12h8M8 16h5"/></svg>',
       beranda: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>',
       denah: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>',
       dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
@@ -203,13 +204,13 @@
 
     function tampilkanHasilEksporExcel(res, namaSheet) {
       const fileName = res.namaFile || 'ekspor.xlsx';
-      const html = '<div class="notice notice-green">Ekspor laporan Excel (.xlsx) berhasil disiapkan dengan tampilan tabel rapi.</div>' +
+      const html = '<div class="notice notice-green">File <strong>' + esc(fileName) + '</strong> sedang diunduh. Unduhan ini tercatat di Log Aktivitas.</div>' +
         '<div style="display:grid;gap:8px;">' +
-        '<button type="button" class="btn btn-primary btn-block" id="btn-dl-xlsx-now">Unduh File Excel (.xlsx)</button>' +
+        '<button type="button" class="btn btn-primary btn-block" id="btn-dl-xlsx-now">Belum terunduh? Ketuk di sini</button>' +
         (res.spreadsheetUrl ? '<a href="' + esc(res.spreadsheetUrl) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Buka di Google Spreadsheet</a>' : '') +
         '</div>';
       bukaModal('Ekspor Excel / Spreadsheet', html);
-      document.getElementById('btn-dl-xlsx-now').addEventListener('click', function () {
+      const unduh = function () {
         if (unduhXlsxBase64(res.xlsxBase64, fileName)) {
           toast('File Excel (.xlsx) sedang diunduh.');
           return;
@@ -222,6 +223,41 @@
         if (unduhExcelDariBaris(fileName, namaSheet, res.rows)) {
           toast('File Excel (.xlsx) sedang diunduh.');
         }
+      };
+      document.getElementById('btn-dl-xlsx-now').addEventListener('click', unduh);
+      unduh();
+    }
+
+    // Semua unduhan data meminta username dan kata sandi lagi. jalankan(izin) mengembalikan Promise;
+    // bila ditolak, formulir tetap terbuka dengan pesan kesalahannya.
+    function mintaIzinUnduh(namaBerkas, jalankan) {
+      const html = '<form id="form-izin-unduh">' +
+        '<div class="notice">Untuk mengunduh <strong>' + esc(namaBerkas) + '</strong>, masukkan lagi username dan kata sandi akun Anda. Unduhan dicatat di Log Aktivitas.</div>' +
+        '<div class="form-group"><label for="izin-user">Username</label><input type="text" id="izin-user" required autocomplete="username" autocapitalize="none"></div>' +
+        '<div class="form-group"><label for="izin-sandi">Kata Sandi</label><input type="password" id="izin-sandi" required autocomplete="current-password"></div>' +
+        '<div id="izin-galat" class="notice notice-warn" role="alert" style="display:none"></div>' +
+        '<button type="submit" class="btn btn-primary btn-block" id="btn-izin-unduh">Konfirmasi &amp; Unduh</button></form>';
+      bukaModal('Konfirmasi Unduhan', html);
+      const form = document.getElementById('form-izin-unduh');
+      document.getElementById('izin-user').focus();
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const btn = document.getElementById('btn-izin-unduh');
+        const galat = document.getElementById('izin-galat');
+        const sandi = document.getElementById('izin-sandi');
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.textContent = 'Memeriksa...';
+        galat.style.display = 'none';
+        jalankan({ username: document.getElementById('izin-user').value, password: sandi.value }).catch(function (err) {
+          if (!document.body.contains(form)) { toast(err.message, 'error'); return; }
+          btn.disabled = false;
+          btn.textContent = 'Konfirmasi & Unduh';
+          galat.textContent = err.message;
+          galat.style.display = '';
+          sandi.value = '';
+          sandi.focus();
+        });
       });
     }
 
@@ -371,6 +407,7 @@
         menu.push({ id: 'cctv', label: 'CCTV Lingkungan', icon: ICONS.cctv });
       }
       if (pengurusInti) {
+        menu.push({ id: 'log', label: 'Log Aktivitas', icon: ICONS.log });
         menu.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
       }
       return menu;
@@ -479,6 +516,7 @@
       if (pengurusInti) {
         daftar.push({ id: 'whatsapp', label: 'Pengingat WA', icon: ICONS.whatsapp });
         daftar.push({ id: 'setorrw', label: 'Setor RW', icon: ICONS.setorrw });
+        daftar.push({ id: 'log', label: 'Log', icon: ICONS.log });
         daftar.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
       } else if (!sudahLogin) {
         daftar.push({ id: 'pengaturan', label: 'Pengaturan', icon: ICONS.pengaturan });
@@ -534,7 +572,7 @@
       bannerWrap.style.display = 'block';
     }
 
-    const RUTE_TERPROTEKSI_PENGURUS = ['pengaturan', 'whatsapp', 'setorrw', 'cctv'];
+    const RUTE_TERPROTEKSI_PENGURUS = ['pengaturan', 'log', 'whatsapp', 'setorrw', 'cctv'];
     let ruteTujuanSetelahLogin = '';
 
     window.bukaHalaman = function (idMenu, dariPopState) {
@@ -547,7 +585,7 @@
         bukaModalLogin('cctv');
         return;
       }
-      if (['pengaturan', 'whatsapp', 'setorrw'].indexOf(idMenu) > -1) {
+      if (['pengaturan', 'log', 'whatsapp', 'setorrw'].indexOf(idMenu) > -1) {
         if (adalahModePublik() || STATE.user.peran === 'Warga') {
           bukaModalLogin(idMenu);
           return;
@@ -599,6 +637,7 @@
         case 'pengaduan': muatPengaduan(); break;
         case 'inventaris': muatInventaris(); break;
         case 'pengaturan': muatPengaturan(); break;
+        case 'log': muatLog(); break;
       }
     };
 
@@ -3284,10 +3323,11 @@
     };
 
     window.eksporExcelWarga = function () {
-      toast('Menyiapkan file Excel / Spreadsheet...', 'success');
-      api('warga.eksporExcel', {}).then(function (res) {
-        tampilkanHasilEksporExcel(res, 'Data Warga');
-      }).catch(function (err) { toast(err.message, 'error'); });
+      mintaIzinUnduh('Excel Data Warga', function (izin) {
+        return api('warga.eksporExcel', { izin: izin }).then(function (res) {
+          tampilkanHasilEksporExcel(res, 'Data Warga');
+        });
+      });
     };
 
     window.unduhTemplateExcelWarga = function () {
@@ -4890,8 +4930,10 @@
         const r = dash.ringkasan || {};
         STATE.cache.kas = d;
 
-        let actions = '<button class="btn btn-secondary btn-sm" onclick="eksporKasExcel()">Ekspor Excel / Sheets</button>' +
-          '<button class="btn btn-secondary btn-sm" onclick="eksporKasPdf()">Cetak / PDF</button>';
+        let actions = bolehEksporKas()
+          ? '<button class="btn btn-secondary btn-sm" onclick="eksporKasExcel()">Ekspor Excel / Sheets</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="eksporKasPdf()">Cetak / PDF</button>'
+          : '';
         if (d.bolehCatat) {
           actions = '<button class="btn btn-primary btn-sm" onclick="bukaFormKas()">+ Catat Transaksi</button>' +
             '<button class="btn btn-secondary btn-sm" onclick="bukaModalKasUangLama()">Kas Uang Lama</button>' + actions;
@@ -5101,6 +5143,10 @@
       });
     };
 
+    function bolehEksporKas() {
+      return adalahPengurusInti() && STATE.user.peran !== 'CCTV';
+    }
+
     window.bukaModalEksporKas = function (format) {
       const periodeAktif = (document.getElementById('kas-periode') && document.getElementById('kas-periode').value) || kasFilter.periode || periodeIni();
       const tahunAktif = (document.getElementById('kas-tahun') && document.getElementById('kas-tahun').value) || kasFilter.tahun || String(new Date().getFullYear());
@@ -5138,69 +5184,59 @@
         periode: document.getElementById('ekspor-kas-periode') ? document.getElementById('ekspor-kas-periode').value : periodeIni(),
         tahun: document.getElementById('ekspor-kas-tahun') ? document.getElementById('ekspor-kas-tahun').value : String(new Date().getFullYear())
       };
-      const btn = document.getElementById('btn-ekspor-kas-go');
-      btn.disabled = true;
-      btn.textContent = 'Menyiapkan...';
+      mintaIzinUnduh(format === 'pdf' ? 'PDF Laporan Kas' : 'Excel Laporan Kas', function (izin) {
+        filterEkspor.izin = izin;
+        if (format === 'pdf') {
+          return api('kas.eksporPdf', filterEkspor).then(function (res) {
+            function unduhPdfLokal() {
+              if (!res.pdfBase64) return false;
+              const bin = atob(res.pdfBase64);
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              const blob = new Blob([bytes], { type: 'application/pdf' });
+              const blobUrl = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = blobUrl;
+              a.download = res.namaFile || 'Laporan-Kas.pdf';
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 5000);
+              return true;
+            }
 
-      if (format === 'pdf') {
-        api('kas.eksporPdf', filterEkspor).then(function (res) {
-          function unduhPdfLokal() {
-            if (!res.pdfBase64) return false;
-            const bin = atob(res.pdfBase64);
-            const bytes = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            const blob = new Blob([bytes], { type: 'application/pdf' });
-            const blobUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = blobUrl;
-            a.download = res.namaFile || 'Laporan-Kas.pdf';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 5000);
-            return true;
-          }
+            const htmlModal = '<div class="notice notice-green">PDF laporan kas berhasil dibuat: <strong>' + esc(res.namaFile || 'Laporan-Kas.pdf') + '</strong></div>' +
+              '<div style="display:grid;gap:8px;">' +
+              (res.pdfBase64 ? '<button type="button" class="btn btn-primary btn-block" id="btn-dl-pdf-now">Unduh File PDF (.pdf)</button>' : '') +
+              (res.htmlCetak ? '<button type="button" class="btn btn-secondary btn-block" id="btn-print-pdf-now">Cetak Langsung</button>' : '') +
+              (res.url ? '<a href="' + esc(res.url) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Buka Salinan di Google Drive</a>' : '') +
+              '</div>';
+            bukaModal('Unduh Laporan Kas (PDF)', htmlModal);
 
-          const htmlModal = '<div class="notice notice-green">PDF laporan kas berhasil dibuat: <strong>' + esc(res.namaFile || 'Laporan-Kas.pdf') + '</strong></div>' +
-            '<div style="display:grid;gap:8px;">' +
-            (res.pdfBase64 ? '<button type="button" class="btn btn-primary btn-block" id="btn-dl-pdf-now">Unduh File PDF (.pdf)</button>' : '') +
-            (res.htmlCetak ? '<button type="button" class="btn btn-secondary btn-block" id="btn-print-pdf-now">Cetak Langsung</button>' : '') +
-            (res.url ? '<a href="' + esc(res.url) + '" target="_blank" rel="noopener" class="btn btn-secondary btn-block">Buka Salinan di Google Drive</a>' : '') +
-            '</div>';
-          bukaModal('Unduh Laporan Kas (PDF)', htmlModal);
-
-          if (document.getElementById('btn-dl-pdf-now')) {
-            document.getElementById('btn-dl-pdf-now').addEventListener('click', function () {
+            if (document.getElementById('btn-dl-pdf-now')) {
+              document.getElementById('btn-dl-pdf-now').addEventListener('click', function () {
+                unduhPdfLokal();
+                toast('File PDF sedang diunduh.');
+              });
+              // Langsung picu unduhan otomatis pertama kali
               unduhPdfLokal();
-              toast('File PDF sedang diunduh.');
-            });
-            // Langsung picu unduhan otomatis pertama kali
-            unduhPdfLokal();
-          }
-          if (document.getElementById('btn-print-pdf-now')) {
-            document.getElementById('btn-print-pdf-now').addEventListener('click', function () {
-              const w = window.open('', '_blank');
-              if (w) {
-                w.document.write(res.htmlCetak);
-                w.document.close();
-                w.print();
-              }
-            });
-          }
-        }).catch(function (err) {
-          btn.disabled = false;
-          btn.textContent = 'Buat & Buka PDF';
-          toast(err.message, 'error');
-        });
-      } else {
-        api('kas.eksporExcel', filterEkspor).then(function (res) {
+            }
+            if (document.getElementById('btn-print-pdf-now')) {
+              document.getElementById('btn-print-pdf-now').addEventListener('click', function () {
+                const w = window.open('', '_blank');
+                if (w) {
+                  w.document.write(res.htmlCetak);
+                  w.document.close();
+                  w.print();
+                }
+              });
+            }
+          });
+        }
+        return api('kas.eksporExcel', filterEkspor).then(function (res) {
           tampilkanHasilEksporExcel(res, 'Laporan Kas');
-        }).catch(function (err) {
-          btn.disabled = false;
-          btn.textContent = 'Ekspor Excel / Sheets';
-          toast(err.message, 'error');
         });
-      }
+      });
     };
 
     window.eksporKasExcel = function () { bukaModalEksporKas('excel'); };
@@ -5918,6 +5954,82 @@
     };
 
     // ============================================================
+    // LOG AKTIVITAS PENGURUS
+    // ============================================================
+    const NAMA_AKSI_LOG = {
+      LOGIN: 'Masuk', LOGOUT: 'Keluar', UBAH_SANDI: 'Ganti sandi', TAMBAH_AKUN: 'Buat akun', UBAH_AKUN: 'Ubah akun',
+      UNDUH_EXCEL_WARGA: 'Unduh Excel warga', UNDUH_EXCEL_KAS: 'Unduh Excel kas', UNDUH_PDF_KAS: 'Cetak / PDF kas',
+      UNDUH_CADANGAN: 'Unduh cadangan', UNDUH_DITOLAK: 'Unduhan ditolak', IMPOR_WARGA: 'Impor Excel warga',
+      BAYAR_TUNAI: 'Bayar tunai', VERIFIKASI_PEMBAYARAN: 'Setujui bayar', TOLAK_PEMBAYARAN: 'Tolak bayar',
+      GENERATE_TAGIHAN: 'Buat tagihan', ARSIP_KELUARGA: 'Tandai pindah', UBAH_KAS_LAMA: 'Ubah kas lama'
+    };
+    let logPermintaan = 0;
+
+    function badgeAksiLog(aksi) {
+      const warna = aksi === 'UNDUH_DITOLAK' || /^(HAPUS|TOLAK)/.test(aksi) ? 'red'
+        : (/^UNDUH/.test(aksi) ? 'yellow' : (/^(TAMBAH|VERIFIKASI|BAYAR)/.test(aksi) ? 'green' : (/^LOG(IN|OUT)$/.test(aksi) ? 'gray' : 'blue')));
+      const teks = NAMA_AKSI_LOG[aksi] || (aksi.charAt(0) + aksi.slice(1).toLowerCase().replace(/_/g, ' '));
+      return '<span class="badge badge-' + warna + '">' + esc(teks) + '</span>';
+    }
+
+    function muatLog() {
+      document.getElementById('page-title').textContent = 'Log Aktivitas';
+      document.getElementById('page-subtitle').textContent = 'Catatan kegiatan admin dan perangkat RT: login, unduhan, dan perubahan data';
+      const pilihan = ['Unduhan', 'Akun', 'Warga', 'Iuran', 'Kas', 'Informasi', 'Galeri', 'CCTV', 'Pengaturan'];
+      document.getElementById('main-content').innerHTML =
+        '<form class="toolbar" id="form-log"><div class="toolbar-filters">' +
+        '<input type="text" id="log-cari" placeholder="Cari nama atau kegiatan" aria-label="Cari nama atau kegiatan">' +
+        '<select id="log-modul" aria-label="Jenis kegiatan"><option value="">Semua kegiatan</option>' +
+        pilihan.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('') + '</select>' +
+        '<input type="date" id="log-dari" aria-label="Dari tanggal" title="Dari tanggal">' +
+        '<input type="date" id="log-sampai" aria-label="Sampai tanggal" title="Sampai tanggal">' +
+        '<button type="submit" class="btn btn-primary btn-sm">Tampilkan</button>' +
+        '</div></form>' +
+        '<div class="card"><div class="table-wrap desktop-only"><table><thead><tr><th>Waktu (WIB)</th><th>Nama</th><th>Kegiatan</th><th>Keterangan</th></tr></thead><tbody id="log-baris"></tbody></table></div>' +
+        '<div class="m-list mobile-only" id="log-kartu"></div>' +
+        '<div id="log-info" style="text-align:center;color:#6b7280;padding:14px 0"></div>' +
+        '<button type="button" class="btn btn-secondary btn-block" id="btn-log-lagi" style="display:none">Muat yang lebih lama</button></div>';
+
+      let mulai = 0;
+      const ambil = function (ulang) {
+        const nomor = ++logPermintaan;
+        const info = document.getElementById('log-info');
+        const lagi = document.getElementById('btn-log-lagi');
+        if (ulang) mulai = 0;
+        lagi.style.display = 'none';
+        info.textContent = 'Memuat log...';
+        api('log.daftar', {
+          mulai: mulai, cari: document.getElementById('log-cari').value, modul: document.getElementById('log-modul').value,
+          dari: document.getElementById('log-dari').value, sampai: document.getElementById('log-sampai').value
+        }).then(function (d) {
+          const baris = document.getElementById('log-baris');
+          const kartu = document.getElementById('log-kartu');
+          if (nomor !== logPermintaan || !baris) return;
+          if (ulang) { baris.innerHTML = ''; kartu.innerHTML = ''; }
+          baris.insertAdjacentHTML('beforeend', d.log.map(function (l) {
+            return '<tr><td style="white-space:nowrap">' + esc(l.waktu) + '</td><td><strong>' + esc(l.nama) + '</strong><div style="font-size:12px;color:#6b7280">' + esc(l.peran) + '</div></td>' +
+              '<td>' + badgeAksiLog(l.aksi) + '</td><td>' + esc(l.ringkasan) + '</td></tr>';
+          }).join(''));
+          kartu.insertAdjacentHTML('beforeend', d.log.map(function (l) {
+            return '<div class="m-card"><div class="m-card-top"><div><div class="m-card-title">' + esc(l.nama) + '</div>' +
+              '<div class="m-card-sub">' + esc(l.peran) + ' &bull; ' + esc(l.waktu) + '</div></div>' + badgeAksiLog(l.aksi) + '</div>' +
+              '<div style="font-size:13px;margin-top:6px;">' + esc(l.ringkasan) + '</div></div>';
+          }).join(''));
+          mulai += d.log.length;
+          info.textContent = mulai ? '' : 'Tidak ada catatan yang cocok.';
+          lagi.style.display = d.masihAda ? '' : 'none';
+        }).catch(function (err) {
+          if (nomor !== logPermintaan || !document.getElementById('log-info')) return;
+          info.textContent = 'Log gagal dimuat: ' + err.message;
+        });
+      };
+      document.getElementById('form-log').addEventListener('submit', function (e) { e.preventDefault(); ambil(true); });
+      document.getElementById('log-modul').addEventListener('change', function () { ambil(true); });
+      document.getElementById('btn-log-lagi').addEventListener('click', function () { ambil(false); });
+      ambil(true);
+    }
+
+    // ============================================================
     // PENGATURAN, AKUN PENGGUNA, BACKUP & ROADMAP MODUL 10
     // ============================================================
     function muatPengaturan() {
@@ -6081,10 +6193,12 @@
     };
 
     window.jalankanBackupDb = function () {
-      api('pengaturan.backup', {}).then(function (res) {
-        toast('Cadangan dibuat: ' + res.nama);
-        if (res.url) window.open(res.url, '_blank', 'noopener');
-      }).catch(function (err) { toast(err.message, 'error'); });
+      mintaIzinUnduh('Cadangan Seluruh Data', function (izin) {
+        return api('pengaturan.backup', { izin: izin }).then(function (res) {
+          tutupModal();
+          toast('Cadangan diunduh: ' + res.nama);
+        });
+      });
     };
 
     window.jalankanMigrasiSheetsKeSupabase = function (gasPassManual) {

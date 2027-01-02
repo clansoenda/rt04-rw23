@@ -245,19 +245,72 @@
     return u;
   }
 
+  // Nama, peran, dan waktu ditimpa oleh server (pemicu di tabel log_aktivitas), jadi tidak bisa dipalsukan dari sini
+  async function simpanLog(user, aksi, modul, idEntitas, ringkasan) {
+    const { error } = await sb.from('log_aktivitas').insert({
+      id_pengguna: user.id || '',
+      nama_pengguna: user.nama || '',
+      peran: user.peran || '',
+      aksi: aksi,
+      modul: modul,
+      id_entitas: String(idEntitas || ''),
+      ringkasan: String(ringkasan || '')
+    });
+    if (error) throw new Error(error.message);
+  }
+
   async function catatLog(user, aksi, modul, idEntitas, ringkasan) {
     if (!user) return;
     try {
-      await sb.from('log_aktivitas').insert({
-        id_pengguna: user.id || '',
-        nama_pengguna: user.nama || '',
-        peran: user.peran || '',
-        aksi: aksi,
-        modul: modul,
-        id_entitas: String(idEntitas || ''),
-        ringkasan: String(ringkasan || '')
+      await simpanLog(user, aksi, modul, idEntitas, ringkasan);
+    } catch (e) {
+      console.warn('Log aktivitas gagal disimpan:', e && e.message);
+    }
+  }
+
+  // "D1 #07 Hendri" agar log mudah dibaca
+  async function labelRumah(idKeluarga) {
+    const { data: k } = await sb.from('keluarga').select('*').eq('id', idKeluarga).maybeSingle();
+    if (!k) return String(idKeluarga || '');
+    return [k.blok, '#' + String(k.no_rumah || '').replace(/^#/, ''), k.kepala_keluarga].filter(Boolean).join(' ');
+  }
+
+  // Unduhan data: pengurus harus memasukkan username dan kata sandinya lagi, lalu unduhan dicatat di log.
+  // Kata sandi diperiksa lewat koneksi terpisah supaya sesi yang sedang dipakai tidak berubah.
+  async function pastikanIzinUnduh(user, izin) {
+    const masuk = String((izin && izin.username) || '').trim().toLowerCase();
+    const sandi = String((izin && izin.password) || '');
+    if (!masuk || !sandi) throw new Error('Masukkan username dan kata sandi untuk mengunduh.');
+    const { data: s } = await sb.auth.getSession();
+    const email = s && s.session && s.session.user && s.session.user.email;
+    if (!email) throw new Error('Sesi berakhir. Silakan masuk kembali.');
+
+    const wa = normWa(masuk);
+    const akunSama = masuk === String(user.username || '').toLowerCase() || masuk === email.toLowerCase() ||
+      (/^[\d+\s-]{9,}$/.test(masuk) && wa === normWa(user.noWa));
+    let sah = false;
+    if (akunSama) {
+      const pemeriksa = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'rt04_periksa_sandi' }
       });
-    } catch (_e) {}
+      const { data, error } = await pemeriksa.auth.signInWithPassword({ email: email, password: sandi });
+      sah = Boolean(!error && data && data.user && data.user.id === user.id);
+      if (sah) await pemeriksa.auth.signOut({ scope: 'local' }).catch(function () {});
+      else if (error && error.status !== 400) throw new Error('Kata sandi belum bisa diperiksa: ' + error.message);
+    }
+    if (!sah) {
+      await catatLog(user, 'UNDUH_DITOLAK', 'Unduhan', '', 'Konfirmasi unduhan gagal: username atau kata sandi salah');
+      throw new Error('Username atau kata sandi salah. Gunakan akun yang sedang login (' + user.nama + ').');
+    }
+  }
+
+  // Tanpa catatan di log, berkas tidak diberikan
+  async function catatUnduhan(user, aksi, idEntitas, ringkasan) {
+    try {
+      await simpanLog(user, aksi, 'Unduhan', idEntitas, ringkasan);
+    } catch (e) {
+      throw new Error('Unduhan dibatalkan karena tidak bisa dicatat di log: ' + e.message);
+    }
   }
 
   // ============================================================
@@ -729,6 +782,7 @@
         .update({ login_terakhir: new Date().toISOString() })
         .eq('user_id', pengurus.id);
 
+      await catatLog(pengurus, 'LOGIN', 'Akun', pengurus.id, 'Masuk ke aplikasi');
       return {
         token: data.session.access_token,
         pengguna: pengurus
@@ -743,6 +797,7 @@
     },
 
     'auth.logout': async function () {
+      await catatLog(await ambilSesiPengurus().catch(function () { return null; }), 'LOGOUT', 'Akun', '', 'Keluar dari aplikasi');
       sessionStorage.removeItem('rt04_gas_bridge_token');
       await sb.auth.signOut();
       return { ok: true };
@@ -764,6 +819,7 @@
       if (baru.length < 6) throw new Error('Kata sandi baru minimal 6 karakter.');
       const { error } = await sb.auth.updateUser({ password: baru });
       if (error) throw new Error(error.message);
+      await catatLog(pengurus, 'UBAH_SANDI', 'Akun', pengurus.id, 'Mengganti kata sandi sendiri');
       return { pesan: 'Kata sandi berhasil diperbarui.' };
     },
 
@@ -1146,6 +1202,7 @@
     'warga.arsipkanKeluarga': async function (payload) {
       const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
       const tgl = payload.tanggalPindah || tanggalHariIni();
+      const rumah = await labelRumah(payload.idKeluarga);
       const { error } = await sb.from('keluarga').update({
         status_aktif: 'Pindah',
         tanggal_pindah: tgl,
@@ -1154,23 +1211,26 @@
       }).eq('id', payload.idKeluarga);
       if (error) throw new Error(error.message);
       await sb.from('warga').update({ status_aktif: 'Pindah', tanggal_pindah: tgl }).eq('id_keluarga', payload.idKeluarga);
-      await catatLog(user, 'ARSIP_KELUARGA', 'Warga', payload.idKeluarga, 'Mengarsipkan KK pindah');
+      await catatLog(user, 'ARSIP_KELUARGA', 'Warga', payload.idKeluarga, 'Menandai pindah: ' + rumah);
       return { ok: true };
     },
 
     'warga.hapusKeluarga': async function (payload) {
       const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const rumah = await labelRumah(payload.idKeluarga);
       const { error } = await sb.from('keluarga').delete().eq('id', payload.idKeluarga);
       if (error) throw new Error(error.message);
-      await catatLog(user, 'HAPUS_KELUARGA', 'Warga', payload.idKeluarga, 'Menghapus KK beserta anggota');
+      await catatLog(user, 'HAPUS_KELUARGA', 'Warga', payload.idKeluarga, 'Menghapus KK beserta anggota: ' + rumah);
       return { pesan: 'Data keluarga beserta anggotanya telah dihapus.' };
     },
 
     'warga.hapusWarga': async function (payload) {
       const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const { data: w } = await sb.from('warga').select('*').eq('id', payload.idWarga).maybeSingle();
+      const rumah = w ? await labelRumah(w.id_keluarga) : '';
       const { error } = await sb.from('warga').delete().eq('id', payload.idWarga);
       if (error) throw new Error(error.message);
-      await catatLog(user, 'HAPUS_WARGA', 'Warga', payload.idWarga, 'Menghapus anggota warga');
+      await catatLog(user, 'HAPUS_WARGA', 'Warga', payload.idWarga, 'Menghapus warga ' + (w ? w.nama + ' (' + rumah + ')' : payload.idWarga));
       return { pesan: 'Data warga berhasil dihapus.' };
     },
 
@@ -1423,13 +1483,14 @@
       if (idPerangkat.length) {
         await wajibBerhasil(sb.from('tagihan').delete().in('id_keluarga', idPerangkat).lte('terbayar', 0).neq('status', 'Lunas'));
       }
-      await catatLog(user, 'IMPOR_WARGA', 'WARGA', '', 'Impor Excel: ' + simpanKk.length + ' rumah, ' +
+      await catatLog(user, 'IMPOR_WARGA', 'Warga', '', 'Impor Excel: ' + simpanKk.length + ' rumah, ' +
         ringkas.orangBaru.length + ' orang baru, ' + idPindah.length + ' ditandai pindah');
       return hasil;
     },
 
-    'warga.eksporExcel': async function () {
+    'warga.eksporExcel': async function (payload) {
       const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      await pastikanIzinUnduh(user, payload && payload.izin);
       const data = await handlers['warga.daftar']({});
       const p = await bacaPengaturanMap();
       const namaRt = p.nama_rt || 'RT 04';
@@ -1488,6 +1549,8 @@
         kolomStatus: 17
       });
 
+      await catatUnduhan(user, 'UNDUH_EXCEL_WARGA', '', 'Mengunduh Excel Data Warga: ' + data.keluarga.length + ' rumah, ' +
+        data.warga.length + ' orang (memuat NIK dan No KK)');
       return {
         namaFile: 'Laporan-Data-Warga-' + tanggalHariIni() + '.xlsx',
         xlsxBase64: xlsxBase64,
@@ -1938,7 +2001,7 @@
         }).eq('id', t.id);
         if (errPulih) throw new Error(errPulih.message);
 
-        await catatLog(user, 'TOLAK_PEMBAYARAN', 'Iuran', b.id, 'Menolak pembayaran ' + b.id);
+        await catatLog(user, 'TOLAK_PEMBAYARAN', 'Iuran', b.id, 'Menolak pembayaran ' + formatRupiah(b.nominal_bayar) + ' dari ' + (await labelRumah(b.id_keluarga)));
         return { statusVerifikasi: 'Ditolak' };
       }
 
@@ -2006,7 +2069,7 @@
         ? ('https://wa.me/' + noWaWarga + '?text=' + encodeURIComponent(pesanLunas))
         : '';
 
-      await catatLog(user, 'VERIFIKASI_PEMBAYARAN', 'Iuran', b.id, 'Menyetujui pembayaran ' + b.id);
+      await catatLog(user, 'VERIFIKASI_PEMBAYARAN', 'Iuran', b.id, 'Menyetujui pembayaran ' + formatRupiah(b.nominal_bayar) + ' dari ' + (await labelRumah(b.id_keluarga)));
       return {
         statusVerifikasi: 'Disetujui',
         statusTagihan: statusTagihanBaru,
@@ -2066,6 +2129,7 @@
         diperbarui_pada: now
       }).eq('id', t.id);
 
+      await catatLog(user, 'BAYAR_TUNAI', 'Iuran', idByr, 'Mencatat iuran tunai ' + formatRupiah(nom) + ' dari ' + (await labelRumah(t.id_keluarga)) + ', ' + formatPeriodeIndo(t.periode));
       return { statusTagihan: stBaru, idKas: idKas };
     },
 
@@ -2300,13 +2364,14 @@
         dicatat_oleh: user.nama
       });
       if (error) throw new Error(error.message);
-      await catatLog(user, 'TAMBAH_KAS', 'Kas', id, 'Mencatat ' + data.jenis + ' ' + formatRupiah(nom));
+      await catatLog(user, 'TAMBAH_KAS', 'Kas', id, 'Mencatat ' + data.jenis + ' ' + formatRupiah(nom) + (data.keterangan ? ': ' + String(data.keterangan).trim() : ''));
       return { id: id };
     },
 
     'kas.simpanUangLama': async function (payload) {
       const user = await wajibPengurus(['Administrator', 'Bendahara', 'Ketua RT', 'Ketua RW']);
       await simpanPengaturanMap({ kas_uang_lama: keAngka(payload.nominal) }, user.nama);
+      await catatLog(user, 'UBAH_KAS_LAMA', 'Kas', '', 'Mengubah kas uang lama menjadi ' + formatRupiah(payload.nominal));
       return { ok: true };
     },
 
@@ -2324,10 +2389,13 @@
         tarif_honor_penagih: keAngka(data.tarifHonorPenagih),
         saldo_awal_kas: keAngka(data.saldoLama)
       }, user.nama);
+      await catatLog(user, 'UBAH_TARIF', 'Kas', '', 'Mengubah tarif setor RW ' + formatRupiah(data.tarifSetorRw) + ', honor ' + formatRupiah(data.tarifHonorPenagih) + ', saldo awal ' + formatRupiah(data.saldoLama));
       return { ok: true };
     },
 
     'kas.eksporExcel': async function (filter) {
+      const user = await wajibPengurus();
+      await pastikanIzinUnduh(user, filter && filter.izin);
       const lap = await handlers['kas.laporan'](filter || {});
       const p = await bacaPengaturanMap();
       const labelPeriode = /^\d{4}-\d{2}$/.test(lap.periode) ? formatPeriodeIndo(lap.periode) : lap.periode;
@@ -2359,6 +2427,7 @@
         kolomJenisKas: 3
       });
 
+      await catatUnduhan(user, 'UNDUH_EXCEL_KAS', lap.periode, 'Mengunduh Excel Laporan Kas ' + labelPeriode + ': ' + lap.transaksi.length + ' transaksi');
       return {
         namaFile: 'Laporan-Kas-' + lap.periode + '.xlsx',
         xlsxBase64: xlsxBase64,
@@ -2367,6 +2436,8 @@
     },
 
     'kas.eksporPdf': async function (filter) {
+      const user = await wajibPengurus();
+      await pastikanIzinUnduh(user, filter && filter.izin);
       const lap = await handlers['kas.laporan'](filter || {});
       const p = await bacaPengaturanMap();
       const labelPeriode = /^\d{4}-\d{2}$/.test(lap.periode) ? formatPeriodeIndo(lap.periode) : lap.periode;
@@ -2402,6 +2473,7 @@
         '<tr style="background:#dbeafe;font-weight:bold;"><td>TOTAL SALDO KAS BERSIH</td><td style="text-align:right;">' + formatRupiah(lap.saldoKasBersih) + '</td></tr>' +
         '</tbody></table></body></html>';
 
+      await catatUnduhan(user, 'UNDUH_PDF_KAS', lap.periode, 'Mencetak / PDF Laporan Kas ' + labelPeriode + ': ' + lap.transaksi.length + ' transaksi');
       return {
         namaFile: 'Laporan-Kas-' + lap.periode + '.pdf',
         htmlCetak: htmlCetak
@@ -2488,12 +2560,16 @@
         diperbarui_pada: new Date().toISOString()
       }, { onConflict: 'id' });
       if (error) throw new Error(error.message);
+      await catatLog(user, data.id ? 'UBAH_PENGUMUMAN' : 'TAMBAH_PENGUMUMAN', 'Informasi', id, (data.id ? 'Mengubah' : 'Membuat') + ' pengumuman: ' + String(data.judul || '').trim());
       return { id: id };
     },
 
     'info.hapusPengumuman': async function (payload) {
-      await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
-      await sb.from('pengumuman').delete().eq('id', payload.id);
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const { data: lama } = await sb.from('pengumuman').select('*').eq('id', payload.id).maybeSingle();
+      const { error } = await sb.from('pengumuman').delete().eq('id', payload.id);
+      if (error) throw new Error(error.message);
+      await catatLog(user, 'HAPUS_PENGUMUMAN', 'Informasi', payload.id, 'Menghapus pengumuman: ' + ((lama && lama.judul) || payload.id));
       return { ok: true };
     },
 
@@ -2512,12 +2588,16 @@
         dibuat_oleh: user.nama
       }, { onConflict: 'id' });
       if (error) throw new Error(error.message);
+      await catatLog(user, data.id ? 'UBAH_AGENDA' : 'TAMBAH_AGENDA', 'Informasi', id, (data.id ? 'Mengubah' : 'Membuat') + ' agenda: ' + String(data.judul || '').trim());
       return { id: id };
     },
 
     'info.hapusAgenda': async function (payload) {
-      await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
-      await sb.from('agenda').delete().eq('id', payload.id);
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT', 'Sekretaris']);
+      const { data: lama } = await sb.from('agenda').select('*').eq('id', payload.id).maybeSingle();
+      const { error } = await sb.from('agenda').delete().eq('id', payload.id);
+      if (error) throw new Error(error.message);
+      await catatLog(user, 'HAPUS_AGENDA', 'Informasi', payload.id, 'Menghapus agenda: ' + ((lama && lama.judul) || payload.id));
       return { ok: true };
     },
 
@@ -2658,6 +2738,31 @@
     // ============================================================
     // PENGATURAN, AKUN PENGGURUS & MIGRASI 1-KLIK DARI GOOGLE SHEETS
     // ============================================================
+    'log.daftar': async function (filter) {
+      await wajibPengurus();
+      const f = filter || {};
+      const PER_HALAMAN = 50;
+      const mulai = Math.max(0, Number(f.mulai) || 0);
+      let q = sb.from('log_aktivitas').select('*').order('waktu', { ascending: false });
+      // ilike tanpa tanda % = sama persis tanpa membedakan huruf besar/kecil (catatan lama ada yang "WARGA")
+      if (f.modul) q = q.ilike('modul', String(f.modul));
+      if (/^\d{4}-\d{2}-\d{2}$/.test(f.dari || '')) q = q.gte('waktu', f.dari + 'T00:00:00+07:00');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(f.sampai || '')) q = q.lte('waktu', f.sampai + 'T23:59:59.999+07:00');
+      const cari = String(f.cari || '').replace(/[%_*,()"\\]/g, ' ').trim();
+      if (cari) q = q.or('ringkasan.ilike."%' + cari + '%",nama_pengguna.ilike."%' + cari + '%"');
+      const { data, error } = await q.range(mulai, mulai + PER_HALAMAN);
+      if (error) throw new Error(error.message);
+      return {
+        masihAda: data.length > PER_HALAMAN,
+        log: data.slice(0, PER_HALAMAN).map(function (l) {
+          return {
+            waktu: waktuWib(l.waktu), nama: l.nama_pengguna || '-', peran: l.peran || '',
+            aksi: l.aksi || '', modul: l.modul || '', ringkasan: l.ringkasan || ''
+          };
+        })
+      };
+    },
+
     'pengaturan.ambil': async function () {
       const user = await wajibPengurus();
       const [p, { data: listPengurus }, { data: listLog }] = await Promise.all([
@@ -2765,11 +2870,15 @@
         }
         if (aktif) await kirim(json.id, '', true);
       }
+      await catatLog(user, data.id ? 'UBAH_AKUN' : 'TAMBAH_AKUN', 'Akun', json.id,
+        (data.id ? 'Mengubah akun ' : 'Membuat akun ') + data.username + ' (' + data.peran + ', ' + (aktif ? 'aktif' : 'nonaktif') + ')' +
+        (data.id && sandi ? ', kata sandi diganti' : ''));
       return { id: json.id };
     },
 
-    'pengaturan.backup': async function () {
-      await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT']);
+    'pengaturan.backup': async function (payload) {
+      const user = await wajibPengurus(['Administrator', 'Ketua RW', 'Ketua RT']);
+      await pastikanIzinUnduh(user, payload && payload.izin);
       // Unduh cadangan JSON lengkap seluruh tabel Supabase secara lokal
       const [pengaturan, keluarga, keluargaPribadi, warga, wargaPribadi, jenisIuran, tagihan, pembayaran, kas, pengumuman, agenda, galeri] = await Promise.all([
         sb.from('pengaturan').select('*'),
@@ -2800,6 +2909,7 @@
         agenda: agenda.data || [],
         galeri_foto: galeri.data || []
       };
+      await catatUnduhan(user, 'UNDUH_CADANGAN', '', 'Mengunduh cadangan seluruh data (memuat NIK dan No KK)');
       const nama = 'Backup-Supabase-RT04-RW23-' + tanggalHariIni() + '.json';
       const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
       const blobUrl = URL.createObjectURL(blob);
